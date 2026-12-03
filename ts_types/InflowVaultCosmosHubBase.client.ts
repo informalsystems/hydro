@@ -6,7 +6,7 @@
 
 import { CosmWasmClient, SigningCosmWasmClient, ExecuteResult } from "@cosmjs/cosmwasm-stargate";
 import { StdFee } from "@cosmjs/amino";
-import { InstantiateMsg, DenomMetadata, ExecuteMsg, Uint128, AllocationMode, DeploymentTracking, UpdateConfigData, Coin, QueryMsg, Order, Addr, AdapterInfoResponse, AdapterInfo, ConfigResponse, Config, PoolInfoResponse, FundedWithdrawalRequestsResponse, AdaptersListResponse, Timestamp, Uint64, UserPayoutsHistoryResponse, PayoutEntry, UserWithdrawalRequestsResponse, WithdrawalEntry, WhitelistResponse, WithdrawalQueueInfoResponse, WithdrawalQueueInfo } from "./InflowVaultCosmosHubBase.types";
+import { InstantiateMsg, DenomMetadata, ExecuteMsg, ExecuteMsg1, Uint128, AllocationMode, DeploymentTracking, HubExecuteMsg, ReserveMoveDirection, UpdateConfigData, Coin, QueryMsg, QueryMsg1, Order, HubQueryMsg, MigrateMsg, Addr, AdapterInfoResponse, AdapterInfo, ConfigResponse, Config, PoolInfoResponse, DryRunDepositInDenomResponse, DryRunWithdrawInDenomResponse, FundedWithdrawalRequestsResponse, AdaptersListResponse, MaxWithdrawInDenomResponse, PortInfo, Decimal, PortHoldingsResponse, PortsResponse, ReserveAdapterResponse, Timestamp, Uint64, UserPayoutsHistoryResponse, PayoutEntry, UserWithdrawalRequestsResponse, WithdrawalEntry, WhitelistResponse, WithdrawalQueueInfoResponse, WithdrawalQueueInfo } from "./InflowVaultCosmosHubBase.types";
 export interface InflowVaultCosmosHubBaseReadOnlyInterface {
   contractAddress: string;
   config: () => Promise<ConfigResponse>;
@@ -62,6 +62,37 @@ export interface InflowVaultCosmosHubBaseReadOnlyInterface {
   }: {
     amount: Uint128;
   }) => Promise<Uint128>;
+  ports: () => Promise<PortsResponse>;
+  port: ({
+    denom
+  }: {
+    denom: string;
+  }) => Promise<PortInfo>;
+  portHoldings: ({
+    denom
+  }: {
+    denom: string;
+  }) => Promise<PortHoldingsResponse>;
+  dryRunDepositInDenom: ({
+    amount,
+    denom
+  }: {
+    amount: Uint128;
+    denom: string;
+  }) => Promise<DryRunDepositInDenomResponse>;
+  dryRunWithdrawInDenom: ({
+    denom,
+    shares
+  }: {
+    denom: string;
+    shares: Uint128;
+  }) => Promise<DryRunWithdrawInDenomResponse>;
+  maxWithdrawInDenom: ({
+    denom
+  }: {
+    denom: string;
+  }) => Promise<MaxWithdrawInDenomResponse>;
+  reserveAdapter: () => Promise<ReserveAdapterResponse>;
 }
 export class InflowVaultCosmosHubBaseQueryClient implements InflowVaultCosmosHubBaseReadOnlyInterface {
   client: CosmWasmClient;
@@ -84,6 +115,13 @@ export class InflowVaultCosmosHubBaseQueryClient implements InflowVaultCosmosHub
     this.listAdapters = this.listAdapters.bind(this);
     this.adapterInfo = this.adapterInfo.bind(this);
     this.dryRunDeposit = this.dryRunDeposit.bind(this);
+    this.ports = this.ports.bind(this);
+    this.port = this.port.bind(this);
+    this.portHoldings = this.portHoldings.bind(this);
+    this.dryRunDepositInDenom = this.dryRunDepositInDenom.bind(this);
+    this.dryRunWithdrawInDenom = this.dryRunWithdrawInDenom.bind(this);
+    this.maxWithdrawInDenom = this.maxWithdrawInDenom.bind(this);
+    this.reserveAdapter = this.reserveAdapter.bind(this);
   }
   config = async (): Promise<ConfigResponse> => {
     return this.client.queryContractSmart(this.contractAddress, {
@@ -215,6 +253,77 @@ export class InflowVaultCosmosHubBaseQueryClient implements InflowVaultCosmosHub
       dry_run_deposit: {
         amount
       }
+    });
+  };
+  ports = async (): Promise<PortsResponse> => {
+    return this.client.queryContractSmart(this.contractAddress, {
+      ports: {}
+    });
+  };
+  port = async ({
+    denom
+  }: {
+    denom: string;
+  }): Promise<PortInfo> => {
+    return this.client.queryContractSmart(this.contractAddress, {
+      port: {
+        denom
+      }
+    });
+  };
+  portHoldings = async ({
+    denom
+  }: {
+    denom: string;
+  }): Promise<PortHoldingsResponse> => {
+    return this.client.queryContractSmart(this.contractAddress, {
+      port_holdings: {
+        denom
+      }
+    });
+  };
+  dryRunDepositInDenom = async ({
+    amount,
+    denom
+  }: {
+    amount: Uint128;
+    denom: string;
+  }): Promise<DryRunDepositInDenomResponse> => {
+    return this.client.queryContractSmart(this.contractAddress, {
+      dry_run_deposit_in_denom: {
+        amount,
+        denom
+      }
+    });
+  };
+  dryRunWithdrawInDenom = async ({
+    denom,
+    shares
+  }: {
+    denom: string;
+    shares: Uint128;
+  }): Promise<DryRunWithdrawInDenomResponse> => {
+    return this.client.queryContractSmart(this.contractAddress, {
+      dry_run_withdraw_in_denom: {
+        denom,
+        shares
+      }
+    });
+  };
+  maxWithdrawInDenom = async ({
+    denom
+  }: {
+    denom: string;
+  }): Promise<MaxWithdrawInDenomResponse> => {
+    return this.client.queryContractSmart(this.contractAddress, {
+      max_withdraw_in_denom: {
+        denom
+      }
+    });
+  };
+  reserveAdapter = async (): Promise<ReserveAdapterResponse> => {
+    return this.client.queryContractSmart(this.contractAddress, {
+      reserve_adapter: {}
     });
   };
 }
@@ -350,6 +459,80 @@ export interface InflowVaultCosmosHubBaseInterface extends InflowVaultCosmosHubB
     deployedAmount?: Uint128;
     sharesToMint: Uint128;
   }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  registerPort: ({
+    adapter,
+    allowedDepositor,
+    denom,
+    max
+  }: {
+    adapter: string;
+    allowedDepositor?: string;
+    denom: string;
+    max: Uint128;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  updatePort: ({
+    allowedDepositor,
+    denom,
+    entryEnabled,
+    exitEnabled,
+    max
+  }: {
+    allowedDepositor?: string;
+    denom: string;
+    entryEnabled: boolean;
+    exitEnabled: boolean;
+    max: Uint128;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  unregisterPort: ({
+    denom
+  }: {
+    denom: string;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  withdrawInDenom: ({
+    denom,
+    onBehalfOf
+  }: {
+    denom: string;
+    onBehalfOf?: string;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  withdrawForDeploymentInDenom: ({
+    amount,
+    denom
+  }: {
+    amount: Uint128;
+    denom: string;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  depositToAdapterInDenom: ({
+    adapterName,
+    amount,
+    denom
+  }: {
+    adapterName: string;
+    amount: Uint128;
+    denom: string;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  withdrawFromAdapterInDenom: ({
+    adapterName,
+    amount,
+    denom
+  }: {
+    adapterName: string;
+    amount: Uint128;
+    denom: string;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  setReserveAdapter: ({
+    adapterName
+  }: {
+    adapterName: string;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  clearReserveAdapter: (fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  moveReserve: ({
+    amount,
+    direction
+  }: {
+    amount: Uint128;
+    direction: ReserveMoveDirection;
+  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
 }
 export class InflowVaultCosmosHubBaseClient extends InflowVaultCosmosHubBaseQueryClient implements InflowVaultCosmosHubBaseInterface {
   client: SigningCosmWasmClient;
@@ -383,6 +566,16 @@ export class InflowVaultCosmosHubBaseClient extends InflowVaultCosmosHubBaseQuer
     this.unpause = this.unpause.bind(this);
     this.swapDepositDenom = this.swapDepositDenom.bind(this);
     this.mintForMigration = this.mintForMigration.bind(this);
+    this.registerPort = this.registerPort.bind(this);
+    this.updatePort = this.updatePort.bind(this);
+    this.unregisterPort = this.unregisterPort.bind(this);
+    this.withdrawInDenom = this.withdrawInDenom.bind(this);
+    this.withdrawForDeploymentInDenom = this.withdrawForDeploymentInDenom.bind(this);
+    this.depositToAdapterInDenom = this.depositToAdapterInDenom.bind(this);
+    this.withdrawFromAdapterInDenom = this.withdrawFromAdapterInDenom.bind(this);
+    this.setReserveAdapter = this.setReserveAdapter.bind(this);
+    this.clearReserveAdapter = this.clearReserveAdapter.bind(this);
+    this.moveReserve = this.moveReserve.bind(this);
   }
   deposit = async ({
     onBehalfOf
@@ -655,6 +848,152 @@ export class InflowVaultCosmosHubBaseClient extends InflowVaultCosmosHubBaseQuer
         conversion_contract: conversionContract,
         deployed_amount: deployedAmount,
         shares_to_mint: sharesToMint
+      }
+    }, fee, memo, _funds);
+  };
+  registerPort = async ({
+    adapter,
+    allowedDepositor,
+    denom,
+    max
+  }: {
+    adapter: string;
+    allowedDepositor?: string;
+    denom: string;
+    max: Uint128;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      register_port: {
+        adapter,
+        allowed_depositor: allowedDepositor,
+        denom,
+        max
+      }
+    }, fee, memo, _funds);
+  };
+  updatePort = async ({
+    allowedDepositor,
+    denom,
+    entryEnabled,
+    exitEnabled,
+    max
+  }: {
+    allowedDepositor?: string;
+    denom: string;
+    entryEnabled: boolean;
+    exitEnabled: boolean;
+    max: Uint128;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      update_port: {
+        allowed_depositor: allowedDepositor,
+        denom,
+        entry_enabled: entryEnabled,
+        exit_enabled: exitEnabled,
+        max
+      }
+    }, fee, memo, _funds);
+  };
+  unregisterPort = async ({
+    denom
+  }: {
+    denom: string;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      unregister_port: {
+        denom
+      }
+    }, fee, memo, _funds);
+  };
+  withdrawInDenom = async ({
+    denom,
+    onBehalfOf
+  }: {
+    denom: string;
+    onBehalfOf?: string;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      withdraw_in_denom: {
+        denom,
+        on_behalf_of: onBehalfOf
+      }
+    }, fee, memo, _funds);
+  };
+  withdrawForDeploymentInDenom = async ({
+    amount,
+    denom
+  }: {
+    amount: Uint128;
+    denom: string;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      withdraw_for_deployment_in_denom: {
+        amount,
+        denom
+      }
+    }, fee, memo, _funds);
+  };
+  depositToAdapterInDenom = async ({
+    adapterName,
+    amount,
+    denom
+  }: {
+    adapterName: string;
+    amount: Uint128;
+    denom: string;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      deposit_to_adapter_in_denom: {
+        adapter_name: adapterName,
+        amount,
+        denom
+      }
+    }, fee, memo, _funds);
+  };
+  withdrawFromAdapterInDenom = async ({
+    adapterName,
+    amount,
+    denom
+  }: {
+    adapterName: string;
+    amount: Uint128;
+    denom: string;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      withdraw_from_adapter_in_denom: {
+        adapter_name: adapterName,
+        amount,
+        denom
+      }
+    }, fee, memo, _funds);
+  };
+  setReserveAdapter = async ({
+    adapterName
+  }: {
+    adapterName: string;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      set_reserve_adapter: {
+        adapter_name: adapterName
+      }
+    }, fee, memo, _funds);
+  };
+  clearReserveAdapter = async (fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      clear_reserve_adapter: {}
+    }, fee, memo, _funds);
+  };
+  moveReserve = async ({
+    amount,
+    direction
+  }: {
+    amount: Uint128;
+    direction: ReserveMoveDirection;
+  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      move_reserve: {
+        amount,
+        direction
       }
     }, fee, memo, _funds);
   };

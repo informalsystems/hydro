@@ -1,0 +1,7 @@
+- Add ports to the Inflow Cosmos Hub vault: denoms other than the deposit denom
+  (hATOM first) that the vault accepts and pays out through a port adapter, valued
+  at the port's rate. Ports are registered disabled, with a cap and an optional
+  allowed depositor; the deployment and adapter calls work with any port denom.
+  Add the hATOM port adapter (live hATOM rate, entry fee curve, exits minting the
+  shortfall from ATOM) and a Hub-only reserve adapter registry, moved only by the
+  control center. Shared Inflow vault messages are unchanged.

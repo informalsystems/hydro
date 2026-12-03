@@ -22,7 +22,8 @@ export interface DenomMetadata {
   uri?: string | null;
   uri_hash?: string | null;
 }
-export type ExecuteMsg = {
+export type ExecuteMsg = ExecuteMsg1 | HubExecuteMsg;
+export type ExecuteMsg1 = {
   deposit: {
     on_behalf_of?: string | null;
   };
@@ -125,6 +126,60 @@ export type ExecuteMsg = {
 export type Uint128 = string;
 export type AllocationMode = "automated" | "manual";
 export type DeploymentTracking = "tracked" | "not_tracked";
+export type HubExecuteMsg = {
+  register_port: {
+    adapter: string;
+    allowed_depositor?: string | null;
+    denom: string;
+    max: Uint128;
+  };
+} | {
+  update_port: {
+    allowed_depositor?: string | null;
+    denom: string;
+    entry_enabled: boolean;
+    exit_enabled: boolean;
+    max: Uint128;
+  };
+} | {
+  unregister_port: {
+    denom: string;
+  };
+} | {
+  withdraw_in_denom: {
+    denom: string;
+    on_behalf_of?: string | null;
+  };
+} | {
+  withdraw_for_deployment_in_denom: {
+    amount: Uint128;
+    denom: string;
+  };
+} | {
+  deposit_to_adapter_in_denom: {
+    adapter_name: string;
+    amount: Uint128;
+    denom: string;
+  };
+} | {
+  withdraw_from_adapter_in_denom: {
+    adapter_name: string;
+    amount: Uint128;
+    denom: string;
+  };
+} | {
+  set_reserve_adapter: {
+    adapter_name: string;
+  };
+} | {
+  clear_reserve_adapter: {};
+} | {
+  move_reserve: {
+    amount: Uint128;
+    direction: ReserveMoveDirection;
+  };
+};
+export type ReserveMoveDirection = "to_reserve" | "from_reserve";
 export interface UpdateConfigData {
   max_withdrawals_per_user?: number | null;
 }
@@ -132,7 +187,8 @@ export interface Coin {
   amount: Uint128;
   denom: string;
 }
-export type QueryMsg = {
+export type QueryMsg = QueryMsg1 | HubQueryMsg;
+export type QueryMsg1 = {
   config: {};
 } | {
   pool_info: {};
@@ -183,6 +239,34 @@ export type QueryMsg = {
   };
 };
 export type Order = "ascending" | "descending";
+export type HubQueryMsg = {
+  ports: {};
+} | {
+  port: {
+    denom: string;
+  };
+} | {
+  port_holdings: {
+    denom: string;
+  };
+} | {
+  dry_run_deposit_in_denom: {
+    amount: Uint128;
+    denom: string;
+  };
+} | {
+  dry_run_withdraw_in_denom: {
+    denom: string;
+    shares: Uint128;
+  };
+} | {
+  max_withdraw_in_denom: {
+    denom: string;
+  };
+} | {
+  reserve_adapter: {};
+};
+export interface MigrateMsg {}
 export type Addr = string;
 export interface AdapterInfoResponse {
   info: AdapterInfo;
@@ -210,11 +294,50 @@ export interface PoolInfoResponse {
   shares_issued: Uint128;
   withdrawal_queue_base_tokens: Uint128;
 }
+export interface DryRunDepositInDenomResponse {
+  fee: Uint128;
+  shares: Uint128;
+  value: Uint128;
+}
+export interface DryRunWithdrawInDenomResponse {
+  amount: Uint128;
+  base_available: Uint128;
+  base_needed: Uint128;
+  fee: Uint128;
+  value: Uint128;
+}
 export interface FundedWithdrawalRequestsResponse {
   withdrawal_ids: number[];
 }
 export interface AdaptersListResponse {
   adapters: [string, AdapterInfo][];
+}
+export interface MaxWithdrawInDenomResponse {
+  amount: Uint128;
+  shares: Uint128;
+  value: Uint128;
+}
+export interface PortInfo {
+  adapter: string;
+  allowed_depositor?: Addr | null;
+  denom: string;
+  entry_enabled: boolean;
+  exit_enabled: boolean;
+  max: Uint128;
+}
+export type Decimal = string;
+export interface PortHoldingsResponse {
+  in_adapters: Uint128;
+  in_port: Uint128;
+  in_vault: Uint128;
+  rate: Decimal;
+  value: Uint128;
+}
+export interface PortsResponse {
+  ports: PortInfo[];
+}
+export interface ReserveAdapterResponse {
+  adapter_name?: string | null;
 }
 export type Timestamp = Uint64;
 export type Uint64 = string;
