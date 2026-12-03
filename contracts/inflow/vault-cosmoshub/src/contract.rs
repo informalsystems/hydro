@@ -33,7 +33,7 @@ use crate::{
     state::{
         get_next_payout_id, get_next_withdrawal_id, load_config, load_withdrawal_queue_info,
         ADAPTERS, CONFIG, LAST_FUNDED_WITHDRAWAL_ID, MIGRATION_MINTED, NEXT_PAYOUT_ID,
-        NEXT_WITHDRAWAL_ID, PAUSED, PAYOUTS_HISTORY, USER_WITHDRAWAL_REQUESTS, WHITELIST,
+        NEXT_WITHDRAWAL_ID, PAUSED, PAYOUTS_HISTORY, PORTS, USER_WITHDRAWAL_REQUESTS, WHITELIST,
         WITHDRAWAL_QUEUE_INFO, WITHDRAWAL_REQUESTS,
     },
 };
@@ -144,7 +144,8 @@ pub fn instantiate(
         ))
 }
 
-#[cfg_attr(not(feature = "library"), entry_point)]
+/// Handles the shared Inflow vault messages. The wasm entry point (`entry::execute`) also
+/// accepts the Hub-only messages and dispatches the shared ones here.
 pub fn execute(
     deps: DepsMut<TokenFactoryQuery>,
     env: Env,
@@ -206,11 +207,17 @@ pub fn execute(
         ExecuteMsg::WithdrawFromAdapter {
             adapter_name,
             amount,
-        } => withdraw_from_adapter(deps, info, &config, adapter_name, amount),
+        } => {
+            let denom = config.deposit_denom.clone();
+            withdraw_from_adapter(deps, info, &config, adapter_name, denom, amount)
+        }
         ExecuteMsg::DepositToAdapter {
             adapter_name,
             amount,
-        } => deposit_to_adapter(deps, env, info, &config, adapter_name, amount, false),
+        } => {
+            let denom = config.deposit_denom.clone();
+            deposit_to_adapter(deps, env, info, &config, adapter_name, denom, amount, false)
+        }
         ExecuteMsg::MoveAdapterFunds {
             from_adapter,
             to_adapter,
@@ -248,6 +255,25 @@ fn deposit(
     on_behalf_of: Option<String>,
 ) -> Result<Response<TokenFactoryMsg>, ContractError> {
     verify_not_paused(deps.storage)?;
+
+    // A single coin in a registered port denom goes through its port.
+    if let [coin] = info.funds.as_slice() {
+        if coin.denom != config.deposit_denom {
+            if let Some(port) = PORTS.may_load(deps.storage, coin.denom.clone())? {
+                let coin = coin.clone();
+                return crate::ports::deposit_in_denom(
+                    deps,
+                    env,
+                    info,
+                    config,
+                    port,
+                    coin,
+                    on_behalf_of,
+                );
+            }
+        }
+    }
+
     let deposit_amount = cw_utils::must_pay(&info, &config.deposit_denom)?;
     let recipient = match on_behalf_of {
         Some(addr) => deps.api.addr_validate(&addr)?,
@@ -988,11 +1014,31 @@ fn deposit_from_deployment(
 ) -> Result<Response<TokenFactoryMsg>, ContractError> {
     validate_address_is_whitelisted(&deps, info.sender.clone())?;
 
-    let deposited_amount = cw_utils::must_pay(&info, &config.deposit_denom)?;
+    // A registered port denom is valued at its port's rate; it stays in the vault's balance,
+    // where the pool value counts it at the same rate.
+    let (deposited_denom, deposited_amount) = match info.funds.as_slice() {
+        [coin]
+            if coin.denom != config.deposit_denom
+                && PORTS.has(deps.storage, coin.denom.clone()) =>
+        {
+            (coin.denom.clone(), coin.amount)
+        }
+        _ => (
+            config.deposit_denom.clone(),
+            cw_utils::must_pay(&info, &config.deposit_denom)?,
+        ),
+    };
+    if deposited_amount.is_zero() {
+        return Err(ContractError::ZeroAmount {});
+    }
 
     // Convert deposited amount to base tokens
-    let deposited_amount_in_base_tokens =
-        convert_deposit_token_into_base_token(&deps.as_ref(), &config, deposited_amount)?;
+    let deposited_amount_in_base_tokens = crate::ports::value_in_base_tokens(
+        &deps.as_ref(),
+        &config,
+        &deposited_denom,
+        deposited_amount,
+    )?;
 
     // Call control center to subtract from deployed amount
     let update_deployed_amount_msg = build_update_deployed_amount_msg(
@@ -1007,7 +1053,8 @@ fn deposit_from_deployment(
         .add_message(update_deployed_amount_msg)
         .add_attribute("action", "deposit_from_deployment")
         .add_attribute("sender", info.sender)
-        .add_attribute("amount_deposited", deposited_amount))
+        .add_attribute("amount_deposited", deposited_amount)
+        .add_attributes(port_denom_attribute(&config, &deposited_denom)))
 }
 
 fn set_token_info_provider_contract(
@@ -1105,7 +1152,7 @@ fn remove_from_whitelist(
         .add_attribute("removed_whitelist_address", whitelist_address))
 }
 
-fn validate_address_is_whitelisted(
+pub(crate) fn validate_address_is_whitelisted(
     deps: &DepsMut<TokenFactoryQuery>,
     address: Addr,
 ) -> Result<(), ContractError> {
@@ -1117,7 +1164,7 @@ fn validate_address_is_whitelisted(
     Ok(())
 }
 
-fn verify_not_paused(storage: &dyn Storage) -> Result<(), ContractError> {
+pub(crate) fn verify_not_paused(storage: &dyn Storage) -> Result<(), ContractError> {
     if PAUSED.may_load(storage)?.unwrap_or(false) {
         return Err(ContractError::ContractPaused);
     }
@@ -1228,6 +1275,9 @@ fn unregister_adapter(
         .may_load(deps.storage, name.clone())?
         .ok_or_else(|| ContractError::AdapterNotFound { name: name.clone() })?;
 
+    crate::ports::ensure_not_port_adapter(deps.storage, &name)?;
+    crate::reserve::ensure_not_reserve(deps.storage, &adapter_info)?;
+
     // Remove adapter from ADAPTERS map
     ADAPTERS.remove(deps.storage, name.clone());
 
@@ -1251,6 +1301,13 @@ fn set_adapter_allocation_mode(
     let mut adapter_info = ADAPTERS
         .may_load(deps.storage, name.clone())?
         .ok_or_else(|| ContractError::AdapterNotFound { name: name.clone() })?;
+
+    crate::ports::ensure_not_port_adapter(deps.storage, &name)?;
+    if matches!(allocation_mode, AllocationMode::Automated)
+        && crate::reserve::is_reserve_adapter(deps.storage, &name)?
+    {
+        return Err(ContractError::ReserveAdapterMustBeManual { name });
+    }
 
     // Update allocation mode
     adapter_info.allocation_mode = allocation_mode.clone();
@@ -1287,6 +1344,8 @@ fn set_adapter_deployment_tracking(
         .may_load(deps.storage, name.clone())?
         .ok_or_else(|| ContractError::AdapterNotFound { name: name.clone() })?;
 
+    crate::ports::ensure_not_port_adapter(deps.storage, &name)?;
+
     // Update deployment tracking
     adapter_info.deployment_tracking = deployment_tracking.clone();
 
@@ -1302,12 +1361,15 @@ fn set_adapter_deployment_tracking(
 
 /// Withdraws funds from an adapter to the vault contract.
 /// Only callable by whitelisted addresses.
-/// If the adapter's deployment tracking is Tracked, updates the Control Center's DEPLOYED_AMOUNT.
-fn withdraw_from_adapter(
+/// `denom` is a valued denom: the deposit denom or a registered port denom.
+/// If the adapter's deployment tracking is Tracked, updates the Control Center's DEPLOYED_AMOUNT
+/// by the value of the amount (a port denom at its port's rate).
+pub(crate) fn withdraw_from_adapter(
     deps: DepsMut<TokenFactoryQuery>,
     info: MessageInfo,
     config: &Config,
     adapter_name: String,
+    denom: String,
     amount: Uint128,
 ) -> Result<Response<TokenFactoryMsg>, ContractError> {
     // Validate caller is whitelisted
@@ -1322,10 +1384,13 @@ fn withdraw_from_adapter(
 
     let mut messages = vec![];
 
+    crate::ports::ensure_valued_denom(deps.storage, config, &denom)?;
+    crate::reserve::ensure_not_reserve(deps.storage, &adapter_info)?;
+
     // Create adapter withdrawal message
     let withdraw_msg = AdapterInterfaceMsg::Withdraw {
         coin: Coin {
-            denom: config.deposit_denom.clone(),
+            denom: denom.clone(),
             amount,
         },
     };
@@ -1343,7 +1408,7 @@ fn withdraw_from_adapter(
         DeploymentTracking::Tracked
     ) {
         let amount_in_base_tokens =
-            convert_deposit_token_into_base_token(&deps.as_ref(), config, amount)?;
+            crate::ports::value_in_base_tokens(&deps.as_ref(), config, &denom, amount)?;
         let update_msg = build_update_deployed_amount_msg(
             amount_in_base_tokens,
             DeploymentDirection::Subtract,
@@ -1361,20 +1426,35 @@ fn withdraw_from_adapter(
         .add_attribute(
             "deployment_tracking",
             format!("{:?}", adapter_info.deployment_tracking),
-        ))
+        )
+        .add_attributes(port_denom_attribute(config, &denom)))
+}
+
+/// A `denom` attribute on port-denom operations only, so the deposit denom's events are unchanged.
+pub(crate) fn port_denom_attribute(config: &Config, denom: &str) -> Vec<(&'static str, String)> {
+    if denom == config.deposit_denom {
+        vec![]
+    } else {
+        vec![("denom", denom.to_string())]
+    }
 }
 
 /// Deposits funds from vault balance to an adapter.
 /// Only callable by whitelisted addresses.
 /// Can deposit to any adapter regardless of allocation mode.
 /// Used for manual rebalancing operations between adapters.
-/// If the adapter's deployment tracking is Tracked, updates the Control Center's DEPLOYED_AMOUNT.
-fn deposit_to_adapter(
+/// `denom` is a valued denom: the deposit denom or a registered port denom. For a port denom the
+/// adapter's `AvailableForDeposit` must cover the amount.
+/// If the adapter's deployment tracking is Tracked, updates the Control Center's DEPLOYED_AMOUNT
+/// by the value of the amount (a port denom at its port's rate).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn deposit_to_adapter(
     deps: DepsMut<TokenFactoryQuery>,
     env: Env,
     info: MessageInfo,
     config: &Config,
     adapter_name: String,
+    denom: String,
     amount: Uint128,
     skip_vault_balance_check: bool,
 ) -> Result<Response<TokenFactoryMsg>, ContractError> {
@@ -1391,14 +1471,27 @@ fn deposit_to_adapter(
     // Check vault has sufficient available balance (skipped when moving between adapters,
     // since the funds will arrive from the source adapter before this executes).
     // Uses available_for_deployment rather than raw balance to respect pending withdrawal reserves.
+    crate::ports::ensure_valued_denom(deps.storage, config, &denom)?;
+    crate::reserve::ensure_not_reserve(deps.storage, &adapter_info)?;
+    let is_deposit_denom = denom == config.deposit_denom;
     if !skip_vault_balance_check {
-        let available_for_deployment = query_available_for_deployment(&deps.as_ref(), &env)?;
-        if available_for_deployment < amount {
+        // The withdrawal queue reserves only the deposit denom.
+        let available = if is_deposit_denom {
+            query_available_for_deployment(&deps.as_ref(), &env)?
+        } else {
+            deps.querier
+                .query_balance(env.contract.address.as_str(), &denom)?
+                .amount
+        };
+        if available < amount {
             return Err(ContractError::InsufficientBalance {
-                available: available_for_deployment,
+                available,
                 required: amount,
             });
         }
+    }
+    if !is_deposit_denom {
+        crate::ports::ensure_adapter_accepts(&deps.as_ref(), &env, &adapter_info, &denom, amount)?;
     }
     let amount_to_deposit = amount;
 
@@ -1411,7 +1504,7 @@ fn deposit_to_adapter(
         contract_addr: adapter_info.address.to_string(),
         msg: serialize_adapter_interface_msg(&deposit_msg)?,
         funds: vec![Coin {
-            denom: config.deposit_denom.clone(),
+            denom: denom.clone(),
             amount: amount_to_deposit,
         }],
     };
@@ -1423,7 +1516,7 @@ fn deposit_to_adapter(
         DeploymentTracking::Tracked
     ) {
         let amount_in_base_tokens =
-            convert_deposit_token_into_base_token(&deps.as_ref(), config, amount_to_deposit)?;
+            crate::ports::value_in_base_tokens(&deps.as_ref(), config, &denom, amount_to_deposit)?;
         let update_msg = build_update_deployed_amount_msg(
             amount_in_base_tokens,
             DeploymentDirection::Add,
@@ -1442,7 +1535,8 @@ fn deposit_to_adapter(
         .add_attribute(
             "deployment_tracking",
             format!("{:?}", adapter_info.deployment_tracking),
-        ))
+        )
+        .add_attributes(port_denom_attribute(config, &denom)))
 }
 
 fn move_adapter_funds(
@@ -1462,10 +1556,12 @@ fn move_adapter_funds(
         return Err(ContractError::ZeroAmount {});
     }
 
-    // Check if moving deposit_denom or other denom
-    if coin.denom == config.deposit_denom {
-        // Case 1: Moving deposit_denom
-        // Reuse existing withdraw_from_adapter and deposit_to_adapter logic
+    // Check if moving a valued denom (the deposit denom or a registered port denom) or another one
+    if coin.denom == config.deposit_denom || PORTS.has(deps.storage, coin.denom.clone()) {
+        // Case 1: Moving a valued denom
+        // Reuse existing withdraw_from_adapter and deposit_to_adapter logic: each leg updates
+        // the deployed amount by the moved value if its adapter is Tracked, so the two adapters
+        // may have different tracking types.
 
         // Withdraw from source adapter (handles DeploymentTracking automatically)
         let withdraw_response = withdraw_from_adapter(
@@ -1473,6 +1569,7 @@ fn move_adapter_funds(
             info.clone(),
             config,
             from_adapter.clone(),
+            coin.denom.clone(),
             coin.amount,
         )?;
 
@@ -1485,6 +1582,7 @@ fn move_adapter_funds(
             info.clone(),
             config,
             to_adapter.clone(),
+            coin.denom.clone(),
             coin.amount,
             true,
         )?;
@@ -1502,7 +1600,7 @@ fn move_adapter_funds(
             .add_attribute("denom", coin.denom)
             .add_attribute("amount", coin.amount))
     } else {
-        // Case 2: Moving non-deposit_denom
+        // Case 2: Moving a denom that is neither the deposit denom nor a port denom
         // Require matching DeploymentTracking to prevent accounting issues,
         // since no deployed amount updates will be made
 
@@ -1518,6 +1616,9 @@ fn move_adapter_funds(
             .ok_or_else(|| ContractError::AdapterNotFound {
                 name: to_adapter.clone(),
             })?;
+
+        crate::reserve::ensure_not_reserve(deps.storage, &from_adapter_info)?;
+        crate::reserve::ensure_not_reserve(deps.storage, &to_adapter_info)?;
 
         // Validate matching DeploymentTracking
         if from_adapter_info.deployment_tracking != to_adapter_info.deployment_tracking {
@@ -1688,6 +1789,10 @@ fn swap_deposit_denom(
         return Err(new_generic_error(
             "new deposit denom must differ from the vault shares denom",
         ));
+    }
+
+    if !PORTS.is_empty(deps.storage) {
+        return Err(ContractError::PortsRegistered);
     }
 
     let current_denom = config.deposit_denom.clone();
@@ -1896,7 +2001,7 @@ fn update_config(
 }
 
 /// Converts the given amount of deposit token denomination into the amount denominated in base tokens.
-fn convert_deposit_token_into_base_token(
+pub(crate) fn convert_deposit_token_into_base_token(
     deps: &Deps<TokenFactoryQuery>,
     config: &Config,
     amount: Uint128,
@@ -1914,7 +2019,7 @@ fn convert_deposit_token_into_base_token(
 }
 
 /// Converts the given amount of base token denomination into the amount denominated in deposit tokens.
-fn convert_base_token_into_deposit_token(
+pub(crate) fn convert_base_token_into_deposit_token(
     deps: &Deps<TokenFactoryQuery>,
     config: &Config,
     amount_base_tokens: Uint128,
@@ -1946,7 +2051,7 @@ fn get_token_ratio_to_base_token(
     })
 }
 
-fn build_update_deployed_amount_msg(
+pub(crate) fn build_update_deployed_amount_msg(
     diff_amount_in_base_tokens: Uint128,
     direction: DeploymentDirection,
     config: &Config,
@@ -1963,7 +2068,7 @@ fn build_update_deployed_amount_msg(
     }))
 }
 
-#[cfg_attr(not(feature = "library"), entry_point)]
+/// Handles the shared Inflow vault queries; see `entry::query`.
 pub fn query(deps: Deps<TokenFactoryQuery>, env: Env, msg: QueryMsg) -> StdResult<Binary> {
     match msg {
         QueryMsg::Config {} => to_json_binary(&query_config(&deps)?),
@@ -2033,7 +2138,7 @@ fn query_shares_issued(deps: &Deps<TokenFactoryQuery>) -> StdResult<Uint128> {
 
 /// Returns the value equivalent of a given amount of shares based on the current total shares and pool value.
 /// Returned value is denominated in the deposit token.
-fn query_shares_equivalent_value(
+pub(crate) fn query_shares_equivalent_value(
     deps: &Deps<TokenFactoryQuery>,
     config: &Config,
     shares: Uint128,
@@ -2259,7 +2364,7 @@ fn query_adapter_info(
 /// Returned value is denominated in the deposit tokens.
 /// Returns an error if the `shares` exceed supply. Returns zero if supply is zero.
 /// Formula: (user_shares * total_pool_value) / total_shares_supply
-fn calculate_shares_value(
+pub(crate) fn calculate_shares_value(
     deps: &Deps<TokenFactoryQuery>,
     config: &Config,
     shares: Uint128,
@@ -2360,13 +2465,15 @@ fn query_total_adapter_positions(
         .filter_map(|entry| entry.ok())
         .collect();
 
-    for (_name, adapter_info) in adapters {
+    for (name, adapter_info) in adapters {
         // Skip adapters tracked in deployed amount to avoid double counting
         // These adapters are already counted in Control Center's DEPLOYED_AMOUNT
+        // The Reserve adapter is also excluded from the pool value.
         if matches!(
             adapter_info.deployment_tracking,
             DeploymentTracking::Tracked
-        ) {
+        ) || crate::reserve::is_reserve_adapter(deps.storage, &name)?
+        {
             continue;
         }
 
@@ -2395,7 +2502,7 @@ fn query_total_adapter_positions(
 
 /// Returns the total value of the vault as well as the total number of shares issued by querying
 /// the Control Center contract. The total pool value is denominated in base tokens (e.g. ATOM).
-fn get_control_center_pool_info(
+pub(crate) fn get_control_center_pool_info(
     deps: &Deps<TokenFactoryQuery>,
     control_center_contract: &Addr,
 ) -> StdResult<ControlCenterPoolInfoResponse> {
@@ -2406,7 +2513,7 @@ fn get_control_center_pool_info(
 }
 
 /// Returns the deposit cap of the vault by querying the Control Center contract.
-fn get_deposit_cap(
+pub(crate) fn get_deposit_cap(
     deps: &Deps<TokenFactoryQuery>,
     control_center_contract: &Addr,
 ) -> StdResult<Uint128> {
@@ -2440,6 +2547,12 @@ fn get_pool_info(
     // Get the total amount held in adapters. This amount should be added to the
     // total pool value, since it is available but not counted in the deployed amount
     let adapter_deposits = query_total_adapter_positions(deps, env, config.deposit_denom.clone())?;
+
+    // Add what the vault holds in port denoms (its own balance and its NotTracked adapters'
+    // positions), valued in the deposit denom at each port's rate. A failing port query fails
+    // the whole pool info: the share price is never computed without a port's holdings.
+    let adapter_deposits =
+        adapter_deposits.checked_add(crate::ports::total_ports_value(deps, env, &config)?)?;
 
     // Get the total amount already requested for withdrawal. This amount should be
     // subtracted from the total pool value, since we cannot count on it anymore.
@@ -2598,7 +2711,7 @@ fn add_payout_history_entry(
 
 /// Calculates the balance available for funding pending withdrawals by subtracting the amount
 /// already allocated for earlier funded withdrawal requests from the current contract balance.
-fn get_balance_available_for_pending_withdrawals(
+pub(crate) fn get_balance_available_for_pending_withdrawals(
     deps: &Deps<TokenFactoryQuery>,
     contract_address: &str,
     deposit_denom: &str,

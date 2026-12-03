@@ -22,3 +22,9 @@ serde = { workspace = true }
 schemars = { workspace = true }
 token-bindings = { workspace = true }
 interface = { path = "../../../packages/interface" }
+
+[dev-dependencies]
+cw-multi-test = { version = "2.0", features = ["cosmwasm_2_0"] }
+control-center = { path = "../control-center", features = ["library"] }
+basic-adapter-cosmoshub = { path = "../basic-adapter-cosmoshub", features = ["library"] }
+hatom-port-adapter-cosmoshub = { path = "../hatom-port-adapter-cosmoshub", features = ["library"] }

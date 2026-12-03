@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InstantiateMsg",
+  "type": "object",
+  "required": [
+    "admins",
+    "fee_curve",
+    "hatom_contract"
+  ],
+  "properties": {
+    "admins": {
+      "description": "Admins who can manage the depositor, the admin list and the fee curve.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "depositor": {
+      "description": "The vault this port serves. At most one depositor: the port's holdings are its position.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fee_curve": {
+      "$ref": "#/definitions/FeeCurve"
+    },
+    "hatom_contract": {
+      "description": "The hATOM contract. Its denom and bond denom are read from it.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Decimal": {
+      "description": "A fixed-point decimal value with 18 fractional digits, i.e. Decimal(1_000_000_000_000_000_000) == 1.0\n\nThe greatest possible value that can be represented is 340282366920938463463.374607431768211455 (which is (2^128 - 1) / 10^18)",
+      "type": "string"
+    },
+    "FeeCurve": {
+      "type": "object",
+      "required": [
+        "band",
+        "max_fee",
+        "slope",
+        "target"
+      ],
+      "properties": {
+        "band": {
+          "description": "Free band above the target.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Decimal"
+            }
+          ]
+        },
+        "max_fee": {
+          "description": "Cap on the marginal entry fee.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Decimal"
+            }
+          ]
+        },
+        "slope": {
+          "description": "Marginal fee per unit of share above `target + band` (e.g. 0.5: 5% fee at 10 points over).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Decimal"
+            }
+          ]
+        },
+        "target": {
+          "description": "Target share of the vault's value held in the port denom.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Decimal"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
