@@ -116,8 +116,9 @@ pub enum HubExecuteMsg {
 
     /// Makes `adapter_name` the vault's reserve adapter: excluded from the pool value, refused
     /// by the generic adapter paths, moved only by the control center through `MoveReserve`.
-    /// It must be registered and `Manual`, and not serve a port; it replaces any previous
-    /// reserve adapter. Whitelisted only (the DAO), once the guarded control center is live.
+    /// It must be registered and `Manual`, and not serve a port. Refused while a reserve adapter
+    /// is set: changing it takes `ClearReserveAdapter` first. Whitelisted only (the DAO), once
+    /// the guarded control center is live.
     SetReserveAdapter { adapter_name: String },
     /// The vault has no reserve adapter any more; the adapter goes back to its registered
     /// allocation and tracking modes. Whitelisted only.

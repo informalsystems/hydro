@@ -1720,6 +1720,37 @@ fn reserve_must_be_manual_and_not_a_port() {
 }
 
 #[test]
+fn a_second_reserve_is_refused_until_the_first_is_cleared() {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    suite.add_reserve_candidate();
+    let admin = suite.admin.clone();
+
+    suite.set_reserve(RESERVE_ADAPTER).unwrap();
+
+    // Set again, the same adapter or another one: refused, naming the current reserve.
+    for name in [RESERVE_ADAPTER, TRACKED_ADAPTER] {
+        match contract_error(suite.set_reserve(name).unwrap_err()) {
+            ContractError::ReserveAdapterAlreadyExists { existing } => {
+                assert_eq!(existing, RESERVE_ADAPTER)
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    let res: crate::msg::ReserveAdapterResponse =
+        suite.hub_query(HubQueryMsg::ReserveAdapter {}).unwrap();
+    assert_eq!(res.adapter_name.as_deref(), Some(RESERVE_ADAPTER));
+
+    // Clear, then set another one: accepted.
+    suite
+        .hub(&admin, HubExecuteMsg::ClearReserveAdapter {}, &[])
+        .unwrap();
+    suite.set_reserve(TRACKED_ADAPTER).unwrap();
+    let res: crate::msg::ReserveAdapterResponse =
+        suite.hub_query(HubQueryMsg::ReserveAdapter {}).unwrap();
+    assert_eq!(res.adapter_name.as_deref(), Some(TRACKED_ADAPTER));
+}
+
+#[test]
 fn move_reserve_only_by_the_control_center() {
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     suite.deposit_atom(1_000);

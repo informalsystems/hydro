@@ -85,14 +85,16 @@ pub(crate) fn set_reserve_adapter(
         })?;
     validate_can_be_reserve(deps.storage, &adapter_name, &adapter.allocation_mode)?;
 
-    let previous = RESERVE_ADAPTER.may_load(deps.storage)?;
+    // One reserve at a time: changing it takes `ClearReserveAdapter` first.
+    if let Some(existing) = RESERVE_ADAPTER.may_load(deps.storage)? {
+        return Err(ContractError::ReserveAdapterAlreadyExists { existing });
+    }
     RESERVE_ADAPTER.save(deps.storage, &adapter_name)?;
 
     Ok(Response::new()
         .add_attribute("action", "set_reserve_adapter")
         .add_attribute("sender", info.sender)
-        .add_attribute("adapter_name", adapter_name)
-        .add_attribute("previous_reserve_adapter", previous.unwrap_or_default()))
+        .add_attribute("adapter_name", adapter_name))
 }
 
 pub(crate) fn clear_reserve_adapter(

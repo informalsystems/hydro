@@ -206,8 +206,10 @@ These supersede the recommendations above where they differ.
   `DeploymentTracking` mode. Code moved from the submit-deployed-amount guard branch `arlai/sda_guard_cosmos`
   (commits `ae2437b1`, `a13d7cea`): the checks, the generic-path refusal, `MoveReserve` (control center only, never
   updates the deployed amount), the exclusion from the pool value. Set later by the DAO with `SetReserveAdapter
-  { adapter_name }` / `ClearReserveAdapter {}` (vault whitelist), once the guarded control center ships. This
-  migration sets no reserve: the ATOM vault's `reserve-adapter` keeps working as today.
+  { adapter_name }` / `ClearReserveAdapter {}` (vault whitelist), once the guarded control center ships. One
+  reserve at a time, as in sda-guard: `SetReserveAdapter` is refused while one is set (`ReserveAdapterAlreadyExists`);
+  changing it takes `ClearReserveAdapter` first (arlai, 2026-12-03). This migration sets no reserve: the ATOM vault's
+  `reserve-adapter` keeps working as today.
 - **D7:** hATOM exits are refused when the vault can't spare `base_needed`; no queue. `MaxWithdrawInDenom { denom }`
   gives the largest exit payable now (for hydro-fe).
 - **D8 (in this task):** `DepositFromDeployment` (routes by the funds' denom), `WithdrawForDeploymentInDenom`,

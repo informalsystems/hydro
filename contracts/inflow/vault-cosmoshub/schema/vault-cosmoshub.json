@@ -954,7 +954,7 @@
             "additionalProperties": false
           },
           {
-            "description": "Makes `adapter_name` the vault's reserve adapter: excluded from the pool value, refused by the generic adapter paths, moved only by the control center through `MoveReserve`. It must be registered and `Manual`, and not serve a port; it replaces any previous reserve adapter. Whitelisted only (the DAO), once the guarded control center is live.",
+            "description": "Makes `adapter_name` the vault's reserve adapter: excluded from the pool value, refused by the generic adapter paths, moved only by the control center through `MoveReserve`. It must be registered and `Manual`, and not serve a port. Refused while a reserve adapter is set: changing it takes `ClearReserveAdapter` first. Whitelisted only (the DAO), once the guarded control center is live.",
             "type": "object",
             "required": [
               "set_reserve_adapter"
