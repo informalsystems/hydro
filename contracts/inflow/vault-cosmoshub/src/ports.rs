@@ -71,7 +71,7 @@ pub fn execute_hub(
             entry_enabled,
             exit_enabled,
         ),
-        HubExecuteMsg::UnregisterPort { denom } => unregister_port(deps, env, info, &config, denom),
+        HubExecuteMsg::UnregisterPort { denom } => unregister_port(deps, env, info, denom),
         HubExecuteMsg::WithdrawInDenom {
             denom,
             on_behalf_of,
@@ -479,12 +479,10 @@ fn unregister_port(
     deps: DepsMut<TokenFactoryQuery>,
     env: Env,
     info: MessageInfo,
-    config: &Config,
     denom: String,
 ) -> Result<Response<TokenFactoryMsg>, ContractError> {
     validate_address_is_whitelisted(&deps, info.sender.clone())?;
     let port = load_port_or_err(deps.storage, &denom)?;
-    let _ = config;
 
     let held = holdings(&deps.as_ref(), &env, &port)?.total()?;
     if !held.is_zero() {

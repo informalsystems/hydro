@@ -118,8 +118,10 @@ Built on `basic-adapter-cosmoshub` (admins, registered depositors, `standard_act
   at least 3.5 hours, so a live read can't be front-run around a compound.
 - **Fee curve** (shares of the pool value, `s = held × rate / pool_value`): entry fee 0 while the share after the
   entry is at most `target + band`; above it the marginal fee rises linearly, `slope × (s − target − band)`, capped at
-  `max_entry_fee_bps`, and the fee charged is the exact integral over the entry (splitting an entry gains nothing).
-  Exit fee: see D2.
+  `max_fee`, and the fee charged is the marginal fee integrated over the value entering (share after `x` entered:
+  `(held + x) / (pool + x)`): exact on the free and capped parts, composite Simpson's rule on the ramp, rounded up.
+  Splitting an entry pays the same up to rounding. (A first version averaged over the share range; that undercharged
+  one large entry by about 10% against the same entry split, so it was replaced.) Exit fee: see D2.
 - **Release:** pays from the hATOM it holds; for the shortfall it calls `MintFromNative { recipient: self, min_out:
   shortfall }` with the ATOM attached, then sends `amount` to the recipient. Any surplus from the mint stays in the
   port (counted in the vault's value). `QuoteExit` sizes `base_needed` with hATOM's `SimulateMintNative`, so the
@@ -229,7 +231,8 @@ port) is valued live.
 
 **Pool value.** For each port: the vault's balance plus every `NotTracked` adapter's `DepositorPosition` in the
 denom (the reserve excluded), times the port's rate, added to `adapter_deposits_base_tokens`. No port: no extra
-query, same numbers as today.
+query, same numbers as today. Any failing query in this part fails `PoolInfo` (D5), including a `NotTracked`
+adapter that errors on a denom it doesn't hold; the Hub adapters in the repo (basic, skip, cctp, eureka) all answer 0.
 
 **Events.** New actions `deposit_in_denom`, `withdraw_in_denom`, port registry actions, reserve actions. Existing
 actions keep their attributes; on a port denom they gain a trailing `denom` attribute (the deposit-denom events are
