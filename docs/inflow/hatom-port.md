@@ -1,6 +1,6 @@
 # Inflow Hub vault: ports, and the hATOM port adapter (M1)
 
-Status: design note, before code. Scope: `contracts/inflow/vault-cosmoshub` and a new port adapter under
+Status: design note; decisions taken 2026-12-03 (section 10), code on branch `arlai/inflow-hatom-port`. Scope: `contracts/inflow/vault-cosmoshub` and a new port adapter under
 `contracts/inflow`. Out of scope: the lock (21-day hold), the gate (M2), loyalty (M3), the Neutron `vault` crate.
 Source of the design: `migration-notes/projects/hatom-liquid-gate/design-multi-denom-2026-11-25.md` (M1, "Ports",
 "Port denoms in deployments", "Vault code check", "Migrating the other vaults").
@@ -185,3 +185,55 @@ Built on `basic-adapter-cosmoshub` (admins, registered depositors, `standard_act
   admins (for `RegisterDepositor`) are the Committee and the Inflow ops multisig like the other adapters.
 - **D12. Performance fee:** entry fees raise the share price, so the control center's high-water-mark fee takes its
   cut of them. Fine, or exclude? Recommended: fine (they are holders' gains).
+
+## 10. Decisions (arlai, 2026-12-03), and what the code does
+
+These supersede the recommendations above where they differ.
+
+- **D1:** Hub-only untagged `ExecuteMsg` / `QueryMsg` in `vault-cosmoshub/src/msg.rs` (`Base` = the shared
+  messages, unchanged JSON; `Hub` = the new ones). Shared types and the Neutron crate untouched. The wasm entry
+  points are in `entry.rs`; `contract::execute` / `contract::query` keep the shared types.
+- **D2, D3, D5, D10, D11, D12:** as recommended (no exit fee; the mint's imbalance fee goes to the exiter, since the
+  port mints with `base_needed = value - held value` and pays what that mints; a failing port query fails
+  `PoolInfo`; placeholder curve; `Release` from the vault only; performance fee applies).
+- **D4:** `max` in hATOM units, applied only to what the port adapter itself holds, and only on user deposits in
+  the port denom. Operator moves (`DepositToAdapterInDenom` into the port, `MoveAdapterFunds`) are not capped.
+- **D6:** port registration by messages (`RegisterPort`, always disabled; `UpdatePort` enables). `MigrateMsg {}`
+  unchanged.
+- **Reserve adapter (D6 addition, R1/R2):** a Hub-only registry (`RESERVE_ADAPTER`), not a shared
+  `DeploymentTracking` mode. Code moved from the submit-deployed-amount guard branch `arlai/sda_guard_cosmos`
+  (commits `ae2437b1`, `a13d7cea`): the checks, the generic-path refusal, `MoveReserve` (control center only, never
+  updates the deployed amount), the exclusion from the pool value. Set later by the DAO with `SetReserveAdapter
+  { adapter_name }` / `ClearReserveAdapter {}` (vault whitelist), once the guarded control center ships. This
+  migration sets no reserve: the ATOM vault's `reserve-adapter` keeps working as today.
+- **D7:** hATOM exits are refused when the vault can't spare `base_needed`; no queue. `MaxWithdrawInDenom { denom }`
+  gives the largest exit payable now (for hydro-fe).
+- **D8 (in this task):** `DepositFromDeployment` (routes by the funds' denom), `WithdrawForDeploymentInDenom`,
+  `DepositToAdapterInDenom`, `WithdrawFromAdapterInDenom` and `MoveAdapterFunds` work with any port denom.
+- **D9:** no auto-forward. hATOM landing in the vault (`DepositFromDeployment`, a bank send, `WithdrawFromAdapter`)
+  stays there and counts in `PoolInfo` at the port's rate; operators move it with the D8 messages.
+
+**Valued denoms.** The deposit denom (rate 1) and every registered port denom are treated alike: wherever the
+vault moves one, its value is `amount x rate` in the deposit denom (then converted to base tokens like the deposit
+denom), and the deployed amount moves by that value. `MoveAdapterFunds` of a port denom between adapters with
+different tracking types is allowed (each leg adjusts the deployed amount when its adapter is `Tracked`), like the
+deposit denom today. Unregistered denoms keep today's rule (same tracking type, no accounting).
+For deposits of a port denom into any adapter, the adapter's `AvailableForDeposit` must cover the amount (the
+deposit denom paths are unchanged).
+
+**Rate drift.** A port denom in a `Tracked` adapter or deployed outside the vault is in the deployed amount at its
+value on the day it moved. hATOM's rate only rises (by the staking yield), so the deployed
+amount understates it until the next `SubmitDeployedAmount`, which values it fresh. Same as ATOM deployments
+today, whose value also moves between submissions; acceptable. hATOM in the vault and in `NotTracked` adapters (the
+port) is valued live.
+
+**Pool value.** For each port: the vault's balance plus every `NotTracked` adapter's `DepositorPosition` in the
+denom (the reserve excluded), times the port's rate, added to `adapter_deposits_base_tokens`. No port: no extra
+query, same numbers as today.
+
+**Events.** New actions `deposit_in_denom`, `withdraw_in_denom`, port registry actions, reserve actions. Existing
+actions keep their attributes; on a port denom they gain a trailing `denom` attribute (the deposit-denom events are
+byte for byte unchanged).
+
+**Tests.** No multi-test harness existed for the Hub vault: a tokenfactory module, the real control center, the
+vault, the port adapter and a mock hATOM contract run in `cw-multi-test`.
