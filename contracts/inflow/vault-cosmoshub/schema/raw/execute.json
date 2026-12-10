@@ -667,7 +667,7 @@
           "additionalProperties": false
         },
         {
-          "description": "Replaces a port's settings. Whitelisted only.",
+          "description": "Replaces a port's settings. Entry can't be enabled without an `allowed_depositor`. Whitelisted only.",
           "type": "object",
           "required": [
             "update_port"

@@ -1,8 +1,10 @@
-# Inflow Hub vault: ports, and the hATOM port adapter (M1)
+# Inflow Hub vault: ports, the hATOM port adapter and the hATOM lock (M1)
 
-Status: design note; decisions taken 2026-12-03 (section 10), code on branch `arlai/inflow-hatom-port`. Scope: `contracts/inflow/vault-cosmoshub` and a new port adapter under
-`contracts/inflow`. Out of scope: the lock (21-day hold), the gate (M2), loyalty (M3), the Neutron `vault` crate.
-Source of the design: `migration-notes/projects/hatom-liquid-gate/design-multi-denom-2026-11-25.md` (M1, "Ports",
+Status: design note; decisions taken 2026-12-03 (section 10), the lock and the entry guard added 2026-12-10
+(section 11), code on branch `arlai/inflow-hatom-port`. Scope: `contracts/inflow/vault-cosmoshub`, the hATOM port
+adapter and the hATOM lock under `contracts/inflow`. Out of scope: the gate (M2), loyalty (M3), the Neutron `vault`
+crate.
+Source of the design: `migration-notes/projects/hatom-liquid-gate/design-multi-denom-2026-11-25.md` (M1, "Ports", "Lock contract",
 "Port denoms in deployments", "Vault code check", "Migrating the other vaults").
 
 ## 0. Facts re-checked (2026-12-03)
@@ -242,3 +244,57 @@ byte for byte unchanged).
 
 **Tests.** No multi-test harness existed for the Hub vault: a tokenfactory module, the real control center, the
 vault, the port adapter and a mock hATOM contract run in `cw-multi-test`.
+
+## 11. The hATOM lock (21-day hold) and the entry guard (2026-12-10)
+
+Without the hold, once hATOM entry is enabled anyone could deposit hATOM (no fee under the band) and exit at
+once in liquid ATOM through the normal `Withdraw`: unbonding with no fee and no wait, paid with the vault's liquid
+ATOM. The lock (`contracts/inflow/hatom-lock-cosmoshub`) is the only depositor of hATOM; the vault knows nothing
+about it beyond the port's `allowed_depositor`.
+
+**Vault guard.** `UpdatePort` refuses `entry_enabled = true` while `allowed_depositor` is empty
+(`PortEntryWithoutDepositor`), for every port. `RegisterPort` always registers disabled, so it needs no check.
+Exits alone (`exit_enabled` with entry disabled) need no depositor.
+
+**Lock.**
+- **Config** (fixed at instantiate, no admin messages; only a wasm migration changes it): the vault, the port denom
+  and `hold_seconds` (21 days at deployment; the contract has no 21-day constant). The deposit denom and the shares
+  denom are read from the vault's `Config`; instantiate fails if the vault has no port for the denom.
+- **Entry** (`Deposit {}`, hATOM attached): the lock calls the vault's `Deposit { on_behalf_of: lock }` with the
+  hATOM and, in the reply, records one entry `{ shares, release = now + hold_seconds }` for the sender, with the
+  shares minted (the lock's shares balance after the deposit minus before). Entries are always the sender's (no
+  `on_behalf_of`), so nobody can add entries to someone else's lock. At most 100 open entries per owner (held or
+  matured, until exited or claimed); a deposit above that is refused.
+- **Order.** Entry ids grow with time and every entry has the same hold, so an owner's entries in id order are
+  oldest first and their matured entries are a prefix. Every exit takes entries oldest first; a partial exit leaves
+  the last entry it touches with the rest of its shares and its release time.
+- **Exit in hATOM** (`Withdraw { shares, denom: hATOM }`): over any entries, held or matured. The lock sends the
+  shares with the vault's `WithdrawInDenom { denom, on_behalf_of: owner }`; the vault pays the hATOM to the owner.
+- **Exit in ATOM** (`Withdraw { shares, denom: ATOM }`): over matured entries only; refused above the matured
+  shares. The lock sends the shares with the vault's `Withdraw { on_behalf_of: owner }`. When the vault lacks
+  liquidity it queues the withdrawal like any other, as the owner's.
+- **Claim** (`Claim { shares }`): matured shares to the owner's wallet; all matured shares when `shares` is not
+  given.
+- If the vault refuses (paused, exits disabled, not enough ATOM for `base_needed`), the whole exit fails and the
+  entries are unchanged.
+- Shares or hATOM sent to the lock without `Deposit` are not counted in any entry and can't be recovered.
+- **Queries:** `Config {}`; `Position { owner }`: wallet shares, lock shares, held shares, matured shares,
+  `redeemable_in_deposit_denom` (wallet + matured) and the held entries with their release times; `Entries { owner,
+  start_after, limit }`, oldest first. Share values come from the vault (`SharesEquivalentValue`).
+- **Events:** `lock_deposit` (owner, entry id, denom, amount, shares, release), `lock_withdraw` (owner, denom,
+  shares, entry ids), `lock_claim` (owner, shares, entry ids).
+- Not in M1: `ReleaseMatured`, pause, loyalty (M3).
+
+**Deployment** (ATOM vault, after section 7's steps): instantiate the lock (vault, hATOM denom, 21 days; migration
+admin as for the other Inflow contracts), then `UpdatePort { allowed_depositor: <lock>, entry_enabled: true, ... }`.
+
+**Choices made in the code, to confirm** (the design leaves them open; asked 2026-12-10, no answer yet): no admin;
+`hold_seconds` as an instantiate parameter; the 100-entry cap; entries always the sender's; amounts in shares; ATOM
+exits that the vault queues are left to the vault's queue; no recovery of funds sent outside `Deposit`; the queries
+and events above.
+
+**Tests.** The multi-test harness (section 8) is the `multitest` module of `vault-cosmoshub`, behind the
+`multitest` feature, so the lock's tests reuse it: an entry through the lock, a direct hATOM deposit refused, an
+exit in hATOM during the hold, an ATOM exit during the hold refused, an ATOM exit and a `Claim` after the hold, an
+ATOM exit queued for the owner, several entries consumed oldest first, an exit the vault refuses; the guard is
+tested in the vault crate.
