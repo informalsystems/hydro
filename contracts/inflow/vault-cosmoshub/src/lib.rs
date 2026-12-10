@@ -3,6 +3,8 @@ pub mod entry;
 mod error;
 pub mod migration;
 pub mod msg;
+#[cfg(any(test, feature = "multitest"))]
+pub mod multitest;
 pub mod ports;
 mod reserve;
 pub mod state;

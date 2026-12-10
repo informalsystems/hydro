@@ -79,7 +79,8 @@ pub enum HubExecuteMsg {
         /// When set, only this address may deposit `denom`.
         allowed_depositor: Option<String>,
     },
-    /// Replaces a port's settings. Whitelisted only.
+    /// Replaces a port's settings. Entry can't be enabled without an `allowed_depositor`.
+    /// Whitelisted only.
     UpdatePort {
         denom: String,
         max: Uint128,

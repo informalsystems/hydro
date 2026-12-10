@@ -3,10 +3,12 @@ use std::{
     env, vec,
 };
 
+#[allow(unused_imports)]
+use cosmwasm_std::entry_point;
 use cosmwasm_std::{
-    entry_point, from_json, to_json_binary, to_json_vec, Addr, BankMsg, Binary, Coin,
-    ConversionOverflowError, CosmosMsg, Decimal, Deps, DepsMut, Env, Int128, MessageInfo, Order,
-    Reply, Response, StdError, StdResult, Storage, SubMsg, Uint128, WasmMsg,
+    from_json, to_json_binary, to_json_vec, Addr, BankMsg, Binary, Coin, ConversionOverflowError,
+    CosmosMsg, Decimal, Deps, DepsMut, Env, Int128, MessageInfo, Order, Reply, Response, StdError,
+    StdResult, Storage, SubMsg, Uint128, WasmMsg,
 };
 use cw2::set_contract_version;
 use cw_storage_plus::Bound;

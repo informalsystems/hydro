@@ -458,6 +458,10 @@ fn update_port(
 ) -> Result<Response<TokenFactoryMsg>, ContractError> {
     validate_address_is_whitelisted(&deps, info.sender.clone())?;
     let mut port = load_port_or_err(deps.storage, &denom)?;
+    // Entries in a port denom go through one contract (for hATOM, the lock that holds them).
+    if entry_enabled && allowed_depositor.is_none() {
+        return Err(ContractError::PortEntryWithoutDepositor { denom });
+    }
 
     port.max = max;
     port.allowed_depositor = allowed_depositor

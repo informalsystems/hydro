@@ -88,6 +88,9 @@ pub enum ContractError {
     #[error("Only {allowed} may deposit {denom}")]
     PortDepositorNotAllowed { denom: String, allowed: String },
 
+    #[error("Entry in {denom} can't be enabled without an allowed depositor")]
+    PortEntryWithoutDepositor { denom: String },
+
     #[error("Port cap for {denom} exceeded: the port would hold {after}, max {max}")]
     PortMaxExceeded {
         denom: String,
