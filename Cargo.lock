@@ -2035,6 +2035,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
 
 [[package]]
+name = "hatom-lock-cosmoshub"
+version = "3.6.18"
+dependencies = [
+ "cosmwasm-schema 2.2.2",
+ "cosmwasm-std 2.2.2",
+ "cw-multi-test",
+ "cw-storage-plus 2.0.0",
+ "cw-utils 2.0.0",
+ "cw2 2.0.0",
+ "interface",
+ "schemars",
+ "serde",
+ "thiserror 1.0.69",
+ "token-bindings",
+ "vault-cosmoshub",
+]
+
+[[package]]
 name = "hatom-port-adapter-cosmoshub"
 version = "3.6.18"
 dependencies = [
