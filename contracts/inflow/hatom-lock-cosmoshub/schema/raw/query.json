@@ -16,7 +16,7 @@
       "additionalProperties": false
     },
     {
-      "description": "An owner's vault shares: in the wallet and in the lock.",
+      "description": "An owner's vault shares in the lock: held and matured.",
       "type": "object",
       "required": [
         "position"

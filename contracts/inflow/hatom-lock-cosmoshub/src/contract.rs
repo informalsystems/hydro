@@ -367,14 +367,9 @@ fn entry_response(id: u64, entry: Entry, now: Timestamp) -> EntryResponse {
 }
 
 fn query_position(deps: Deps, env: Env, owner: String) -> StdResult<PositionResponse> {
-    let config = CONFIG.load(deps.storage)?;
     let owner = deps.api.addr_validate(&owner)?;
     let now = env.block.time;
 
-    let wallet_shares = deps
-        .querier
-        .query_balance(owner.as_str(), &config.shares_denom)?
-        .amount;
     let mut held_shares = Uint128::zero();
     let mut matured_shares = Uint128::zero();
     let mut held = vec![];
@@ -388,11 +383,9 @@ fn query_position(deps: Deps, env: Env, owner: String) -> StdResult<PositionResp
     }
 
     Ok(PositionResponse {
-        wallet_shares,
         lock_shares: held_shares.checked_add(matured_shares)?,
         held_shares,
         matured_shares,
-        redeemable_in_deposit_denom: wallet_shares.checked_add(matured_shares)?,
         held,
     })
 }

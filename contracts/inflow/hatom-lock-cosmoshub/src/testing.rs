@@ -541,23 +541,17 @@ fn exits_refuse_other_denoms_zero_and_funds() {
 }
 
 #[test]
-fn position_splits_wallet_held_and_matured() {
+fn position_splits_held_and_matured() {
     let mut s = setup();
     let alice = s.alice.clone();
-    s.deps
-        .querier
-        .bank
-        .update_balance(&alice, vec![Coin::new(1_000u128, SHARES)]);
     s.deposit(&alice, 100, 100);
     s.advance(HOLD);
     s.deposit(&alice, 200, 200);
 
     let position = s.position(&alice);
-    assert_eq!(position.wallet_shares.u128(), 1_000);
     assert_eq!(position.matured_shares.u128(), 100);
     assert_eq!(position.held_shares.u128(), 200);
     assert_eq!(position.lock_shares.u128(), 300);
-    assert_eq!(position.redeemable_in_deposit_denom.u128(), 1_100);
     assert_eq!(position.held.len(), 1);
     assert_eq!(position.held[0].id, 1);
     assert_eq!(

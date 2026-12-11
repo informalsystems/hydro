@@ -6,9 +6,7 @@
     "held",
     "held_shares",
     "lock_shares",
-    "matured_shares",
-    "redeemable_in_deposit_denom",
-    "wallet_shares"
+    "matured_shares"
   ],
   "properties": {
     "held": {
@@ -36,22 +34,6 @@
     },
     "matured_shares": {
       "description": "Shares in matured entries: they exit through the lock in either denom, or are claimed.",
-      "allOf": [
-        {
-          "$ref": "#/definitions/Uint128"
-        }
-      ]
-    },
-    "redeemable_in_deposit_denom": {
-      "description": "Shares redeemable in the vault's deposit denom: `wallet_shares + matured_shares`.",
-      "allOf": [
-        {
-          "$ref": "#/definitions/Uint128"
-        }
-      ]
-    },
-    "wallet_shares": {
-      "description": "Vault shares in the owner's wallet.",
       "allOf": [
         {
           "$ref": "#/definitions/Uint128"

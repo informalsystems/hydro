@@ -154,10 +154,8 @@ fn an_entry_through_the_lock_holds_the_shares() {
     assert_eq!(s.suite.pool().total_pool_value.u128(), 510_000);
 
     let position = s.position(&user);
-    assert_eq!(position.wallet_shares.u128(), wallet_shares);
     assert_eq!(position.held_shares.u128(), 10_000);
     assert_eq!(position.matured_shares.u128(), 0);
-    assert_eq!(position.redeemable_in_deposit_denom.u128(), wallet_shares);
     let now = s.suite.app.block_info().time;
     assert_eq!(position.held.len(), 1);
     assert_eq!(position.held[0].release, now.plus_seconds(HOLD));
@@ -232,10 +230,6 @@ fn after_the_hold_an_atom_exit_and_a_claim() {
     assert_eq!(position.held_shares.u128(), 0);
     assert!(position.held.is_empty());
     let wallet_shares = s.shares(&user);
-    assert_eq!(
-        position.redeemable_in_deposit_denom.u128(),
-        wallet_shares + 10_000
-    );
 
     // An exit in the deposit denom, paid at once from the vault's liquidity.
     let atom_before = s.suite.balance(&user, ATOM);

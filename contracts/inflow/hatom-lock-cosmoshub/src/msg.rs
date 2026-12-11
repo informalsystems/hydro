@@ -34,7 +34,7 @@ pub enum QueryMsg {
     #[returns(Config)]
     Config {},
 
-    /// An owner's vault shares: in the wallet and in the lock.
+    /// An owner's vault shares in the lock: held and matured.
     #[returns(PositionResponse)]
     Position { owner: String },
 
@@ -57,16 +57,12 @@ pub struct EntryResponse {
 
 #[cw_serde]
 pub struct PositionResponse {
-    /// Vault shares in the owner's wallet.
-    pub wallet_shares: Uint128,
     /// Vault shares in the lock for the owner (`held_shares + matured_shares`).
     pub lock_shares: Uint128,
     /// Shares still held: they exit only through the lock, in the port denom.
     pub held_shares: Uint128,
     /// Shares in matured entries: they exit through the lock in either denom, or are claimed.
     pub matured_shares: Uint128,
-    /// Shares redeemable in the vault's deposit denom: `wallet_shares + matured_shares`.
-    pub redeemable_in_deposit_denom: Uint128,
     /// The held entries, oldest first, with their release times.
     pub held: Vec<EntryResponse>,
 }

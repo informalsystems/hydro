@@ -278,9 +278,8 @@ Exits alone (`exit_enabled` with entry disabled) need no depositor.
 - If the vault refuses (paused, exits disabled, not enough ATOM for `base_needed`), the whole exit fails and the
   entries are unchanged.
 - Shares or hATOM sent to the lock without `Deposit` are not counted in any entry and can't be recovered.
-- **Queries:** `Config {}`; `Position { owner }`: wallet shares, lock shares, held shares, matured shares,
-  `redeemable_in_deposit_denom` (wallet + matured) and the held entries with their release times; `Entries { owner,
-  start_after, limit }`, oldest first. Share values come from the vault (`SharesEquivalentValue`).
+- **Queries:** `Config {}`; `Position { owner }`: the owner's shares in the lock (lock shares, held shares,
+  matured shares) and the held entries with their release times; `Entries { owner, start_after, limit }`, oldest first. Share values come from the vault (`SharesEquivalentValue`).
 - **Events:** `lock_deposit` (owner, entry id, denom, amount, shares, release), `lock_withdraw` (owner, denom,
   shares, entry ids), `lock_claim` (owner, shares, entry ids).
 - Not in M1: `ReleaseMatured`, pause, loyalty (M3).

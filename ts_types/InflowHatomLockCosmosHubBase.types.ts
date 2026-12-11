@@ -60,6 +60,4 @@ export interface PositionResponse {
   held_shares: Uint128;
   lock_shares: Uint128;
   matured_shares: Uint128;
-  redeemable_in_deposit_denom: Uint128;
-  wallet_shares: Uint128;
 }
