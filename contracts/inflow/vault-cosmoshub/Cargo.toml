@@ -32,11 +32,11 @@ token-bindings = { workspace = true }
 interface = { path = "../../../packages/interface" }
 cw-multi-test = { version = "2.0", features = ["cosmwasm_2_0"], optional = true }
 control-center = { path = "../control-center", features = ["library"], optional = true }
-basic-adapter-cosmoshub = { path = "../basic-adapter-cosmoshub", features = ["library"], optional = true }
+basic-adapter-cosmoshub = { path = "../basic-adapter-cosmoshub", optional = true }
 hatom-port-adapter-cosmoshub = { path = "../hatom-port-adapter-cosmoshub", features = ["library"], optional = true }
 
 [dev-dependencies]
 cw-multi-test = { version = "2.0", features = ["cosmwasm_2_0"] }
 control-center = { path = "../control-center", features = ["library"] }
-basic-adapter-cosmoshub = { path = "../basic-adapter-cosmoshub", features = ["library"] }
+basic-adapter-cosmoshub = { path = "../basic-adapter-cosmoshub" }
 hatom-port-adapter-cosmoshub = { path = "../hatom-port-adapter-cosmoshub", features = ["library"] }
