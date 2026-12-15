@@ -24,4 +24,4 @@ interface = { path = "../../../packages/interface" }
 [dev-dependencies]
 cw-multi-test = { version = "2.0", features = ["cosmwasm_2_0"] }
 token-bindings = { workspace = true }
-vault-cosmoshub = { path = "../vault-cosmoshub", features = ["library", "multitest"] }
+vault-cosmoshub = { path = "../vault-cosmoshub", features = ["multitest"] }

@@ -1,5 +1,4 @@
 use cosmwasm_schema::cw_serde;
-#[allow(unused_imports)]
 use cosmwasm_std::entry_point;
 use cosmwasm_std::{DepsMut, Env, Response, StdError};
 use cw2::{get_contract_version, set_contract_version};
