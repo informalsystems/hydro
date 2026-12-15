@@ -534,10 +534,7 @@ pub(crate) fn deposit_in_denom(
     let holdings = holdings(&deps_ref, &env, &port)?;
     let held_before = holdings.total()?.checked_sub(coin.amount)?;
     let gross_value_base = value_in_base_tokens(&deps_ref, config, &port.denom, coin.amount)?;
-    let pool_before = pool_info
-        .total_pool_value
-        .checked_sub(gross_value_base)
-        .unwrap_or_default();
+    let pool_before = pool_info.total_pool_value.checked_sub(gross_value_base)?;
 
     let entry = price_entry(
         &deps_ref,
