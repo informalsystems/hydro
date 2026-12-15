@@ -2056,7 +2056,6 @@ dependencies = [
 name = "hatom-port-adapter-cosmoshub"
 version = "3.6.18"
 dependencies = [
- "basic-adapter-cosmoshub",
  "cosmwasm-schema 2.2.2",
  "cosmwasm-std 2.2.2",
  "cw-storage-plus 2.0.0",

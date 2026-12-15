@@ -110,7 +110,8 @@ exactly today's. A port whose `Rate` or position query fails makes `PoolInfo` fa
 
 ## 6. hATOM port adapter (`contracts/inflow/hatom-port-adapter-cosmoshub`)
 
-Built on `basic-adapter-cosmoshub` (admins, registered depositors, `standard_action` / `standard_query`), plus:
+Self-contained like the other Hub adapters (skip, cctp, ibc-eureka): its own admins and depositor registry (one
+depositor, the vault), `standard_action` / `standard_query` with hATOM-only deposits and withdrawals, plus:
 
 - **Config:** `hatom_contract`, `hatom_denom`, `base_denom` (read from the hATOM `Config` at instantiate, so no
   constants are duplicated), the fee curve `{ target_bps, band_bps, slope, max_entry_fee_bps }`. The hATOM query

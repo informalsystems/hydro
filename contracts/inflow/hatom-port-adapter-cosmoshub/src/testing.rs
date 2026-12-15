@@ -10,7 +10,7 @@ use interface::h_token::{
 
 use crate::{
     contract::{execute, instantiate, query},
-    error::{BasicAdapterError, ContractError},
+    error::ContractError,
     fee::FeeCurve,
     msg::{
         AdapterInterfaceMsg, AdapterInterfaceQueryMsg, AvailableAmountResponse,
@@ -404,10 +404,7 @@ fn only_the_vault_releases_and_deposits_only_hatom() {
     ctx.hold(4_000);
     let stranger = ctx.deps.api.addr_make("stranger");
     let err = ctx.release(&stranger, 1, &[]).unwrap_err();
-    assert!(matches!(
-        err,
-        ContractError::Basic(BasicAdapterError::DepositorNotRegistered { .. })
-    ));
+    assert!(matches!(err, ContractError::DepositorNotRegistered { .. }));
 
     let vault = ctx.vault.clone();
     let err = execute(
@@ -460,10 +457,7 @@ fn fee_curve_updates_are_admin_only() {
         },
     )
     .unwrap_err();
-    assert!(matches!(
-        err,
-        ContractError::Basic(BasicAdapterError::UnauthorizedAdmin {})
-    ));
+    assert!(matches!(err, ContractError::UnauthorizedAdmin {}));
     let admin = ctx.admin.clone();
     execute(
         ctx.deps.as_mut(),
