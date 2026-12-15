@@ -7,7 +7,6 @@
 //! accepts the port denom from the lock only (the port's `allowed_depositor`); it knows nothing
 //! else about the lock.
 
-#[allow(unused_imports)]
 use cosmwasm_std::entry_point;
 use cosmwasm_std::{
     to_json_binary, Addr, BankMsg, Binary, Coin, Deps, DepsMut, Env, MessageInfo, Order, Reply,

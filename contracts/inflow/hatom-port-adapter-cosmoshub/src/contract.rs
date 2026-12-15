@@ -5,7 +5,6 @@
 //! `standard_action`. The hATOM rules: one denom (hATOM), one depositor (the vault), the port calls
 //! of `interface::inflow_port`.
 
-#[allow(unused_imports)]
 use cosmwasm_std::entry_point;
 use cosmwasm_std::{
     to_json_binary, Addr, BankMsg, Binary, Coin, CosmosMsg, Decimal, Deps, DepsMut, Env,
