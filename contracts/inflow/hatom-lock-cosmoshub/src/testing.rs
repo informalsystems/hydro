@@ -15,7 +15,7 @@ use crate::{
     contract::{execute, instantiate, query, reply, DEPOSIT_REPLY_ID},
     error::ContractError,
     msg::{EntriesResponse, ExecuteMsg, InstantiateMsg, PositionResponse, QueryMsg},
-    state::MAX_ENTRIES_PER_OWNER,
+    state::{Entry, ENTRIES, MAX_ENTRIES_PER_OWNER},
 };
 
 const PORT_DENOM: &str = "port";
@@ -441,6 +441,57 @@ fn exit_in_the_deposit_denom_takes_matured_entries_only() {
     );
     assert_eq!(funds, vec![Coin::new(60u128, SHARES)]);
     assert_eq!(s.entry_shares(&alice), vec![(0, 40), (1, 200)]);
+}
+
+#[test]
+fn matured_exits_skip_an_unmatured_entry_with_a_lower_id() {
+    let mut s = setup();
+    let alice = s.alice.clone();
+    let now = s.env.block.time;
+    // Built in storage: entry 0 is still held, entries 1 and 2 have matured.
+    for (id, shares, release) in [
+        (0u64, 100u128, now.plus_seconds(HOLD)),
+        (1, 50, now),
+        (2, 30, now.minus_seconds(1)),
+    ] {
+        ENTRIES
+            .save(
+                s.deps.as_mut().storage,
+                (&alice, id),
+                &Entry {
+                    shares: Uint128::new(shares),
+                    release,
+                },
+            )
+            .unwrap();
+    }
+
+    let res = s.withdraw(&alice, 60, DEPOSIT_DENOM).unwrap();
+    let (_, funds) = vault_call(&res);
+    assert_eq!(funds, vec![Coin::new(60u128, SHARES)]);
+    assert!(res
+        .attributes
+        .iter()
+        .any(|a| a.key == "entry_ids" && a.value == "1,2"));
+    assert_eq!(s.entry_shares(&alice), vec![(0, 100), (2, 20)]);
+
+    // The held entry is never taken in the deposit denom.
+    assert_eq!(
+        s.withdraw(&alice, 21, DEPOSIT_DENOM).unwrap_err(),
+        ContractError::InsufficientShares {
+            requested: Uint128::new(21),
+            available: Uint128::new(20)
+        }
+    );
+    let res = s.run(&alice, ExecuteMsg::Claim { shares: None }).unwrap();
+    assert_eq!(
+        res.messages[0].msg,
+        CosmosMsg::Bank(BankMsg::Send {
+            to_address: alice.to_string(),
+            amount: vec![Coin::new(20u128, SHARES)]
+        })
+    );
+    assert_eq!(s.entry_shares(&alice), vec![(0, 100)]);
 }
 
 #[test]

@@ -295,9 +295,10 @@ fn available(
     Ok(total)
 }
 
-/// Takes `shares` from the owner's entries, oldest first (matured ones only, if asked: they are
-/// the oldest). An entry taken in full is removed; the last one taken keeps its release time
-/// with what is left. Fails, taking nothing, if the entries hold less. Returns the ids taken from.
+/// Takes `shares` from the owner's entries in id order, oldest first. With `matured_only`,
+/// unmatured entries are skipped wherever they are in that order. An entry taken in full is
+/// removed; the last one taken keeps its release time with what is left. Fails, taking nothing
+/// (the transaction reverts), if the entries hold less than `shares`. Returns the ids taken from.
 fn consume(
     storage: &mut dyn Storage,
     owner: &Addr,
@@ -316,8 +317,11 @@ fn consume(
     let mut remaining = shares;
     let mut consumed = vec![];
     for (id, mut entry) in owner_entries(storage, owner)? {
-        if remaining.is_zero() || (matured_only && !is_matured(&entry, now)) {
+        if remaining.is_zero() {
             break;
+        }
+        if matured_only && !is_matured(&entry, now) {
+            continue;
         }
         let taken = remaining.min(entry.shares);
         remaining -= taken;
@@ -328,6 +332,12 @@ fn consume(
             ENTRIES.save(storage, (owner, id), &entry)?;
         }
         consumed.push(id);
+    }
+    if !remaining.is_zero() {
+        return Err(ContractError::InsufficientShares {
+            requested: shares,
+            available: shares.checked_sub(remaining)?,
+        });
     }
     Ok(consumed)
 }

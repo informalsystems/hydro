@@ -35,8 +35,9 @@ pub struct PendingDeposit {
 
 pub const CONFIG: Item<Config> = Item::new("config");
 pub const NEXT_ENTRY_ID: Item<u64> = Item::new("next_entry_id");
-/// (owner, entry id) -> entry. Ids grow with time and every entry is held for the same
-/// duration, so an owner's entries in id order are also in release order: oldest first.
+/// (owner, entry id) -> entry. Ids grow with time, so an owner's entries in id order are oldest
+/// first. Exits take entries in this order; one that takes matured entries only skips the
+/// unmatured ones, so it does not rely on id order matching release order.
 pub const ENTRIES: Map<(&Addr, u64), Entry> = Map::new("entries");
 pub const PENDING_DEPOSIT: Item<PendingDeposit> = Item::new("pending_deposit");
 
