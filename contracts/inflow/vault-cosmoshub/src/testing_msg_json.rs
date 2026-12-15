@@ -20,6 +20,7 @@ fn execute_msg_json() {
         },
         r#"{"deposit":{"on_behalf_of":"alice"}}"#,
     );
+    assert_json(ExecuteMsg::Pause {}, r#"{"pause":{}}"#);
     assert_json(
         ExecuteMsg::WithdrawInDenom {
             denom: "hatom".to_string(),
@@ -50,5 +51,30 @@ fn query_msg_json() {
             shares: Uint128::new(7),
         },
         r#"{"dry_run_withdraw_in_denom":{"denom":"hatom","shares":"7"}}"#,
+    );
+    assert_json(QueryMsg::PoolInfo {}, r#"{"pool_info":{}}"#);
+    assert_json(
+        QueryMsg::MaxWithdrawInDenom {
+            denom: "hatom".to_string(),
+        },
+        r#"{"max_withdraw_in_denom":{"denom":"hatom"}}"#,
+    );
+}
+
+/// JSON that parses without serializing back to the same text.
+#[test]
+fn execute_msg_lenient_parsing() {
+    // A missing optional field parses as `None`.
+    assert_eq!(
+        from_json::<ExecuteMsg>(r#"{"deposit":{}}"#).unwrap(),
+        ExecuteMsg::Deposit { on_behalf_of: None }
+    );
+    // Unknown fields inside a variant are ignored (`deny_unknown_fields` on the enum doesn't reach
+    // the variants' fields). This is why the exit in a port denom is its own message:
+    // `withdraw {denom}` pays the deposit denom, while `withdraw_in_denom` fails on a vault that
+    // doesn't know the denom.
+    assert_eq!(
+        from_json::<ExecuteMsg>(r#"{"withdraw":{"denom":"uhatom"}}"#).unwrap(),
+        ExecuteMsg::Withdraw { on_behalf_of: None }
     );
 }

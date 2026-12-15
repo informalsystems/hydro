@@ -1,8 +1,9 @@
 //! The vault's reserve adapter (APY smoothing). Moved from the submit-deployed-amount guard work
 //! (branch `arlai/sda_guard_cosmos`, commits ae2437b1 and a13d7cea), where it was a shared
-//! `DeploymentTracking::Reserve` mode. Here it is a Hub-only registry entry, so the shared types
-//! and the Neutron vault are unchanged; the adapter keeps its registered allocation and tracking
-//! modes, which apply again once it stops being the reserve.
+//! `DeploymentTracking::Reserve` mode. Here it is a separate registry entry, stored only in the Hub
+//! vault: its messages are in the shared `interface::inflow_vault` enums, and the Neutron vault
+//! refuses them. The adapter keeps its registered allocation and tracking modes, which apply again
+//! once it stops being the reserve.
 //!
 //! While an adapter is the reserve:
 //! - it is not in the pool value (its positions are not counted);

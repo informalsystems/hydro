@@ -29,15 +29,16 @@ exhaustively (`contracts/inflow/vault/src/contract.rs` 160-229), and with the pr
 (a `denom` on `Withdraw`, `RegisterPort`, a port query) does not compile in the Neutron crate without editing it.
 The precedent (`SwapDepositDenom`, `MintForMigration`) added `=> Err(Unauthorized)` arms to the Neutron vault.
 
-Options:
-- **A. Hub-only messages (recommended).** `vault-cosmoshub/src/msg.rs` defines
+Options considered (the code does B: see D1 in section 10):
+- **A. Hub-only messages (recommended here, not chosen).** `vault-cosmoshub/src/msg.rs` defines
   `#[serde(untagged)] enum ExecuteMsg { Base(interface ExecuteMsg), Port(PortExecuteMsg) }` and the same for
   `QueryMsg`. The existing JSON of every message is unchanged (parsed by `Base`); new messages are new names. The
   Neutron crate and the proxy are untouched. Cost: `Withdraw` keeps no `denom` field, so the exit in a port denom
   is a new message, `WithdrawInDenom { denom, on_behalf_of }`; the schema becomes an `anyOf` (ts-codegen to check).
 - **B. Shared interface, as the design doc wrote it** (`Withdraw { on_behalf_of, denom: Option }`, new variants):
   needs a few `Unauthorized` arms and `{ on_behalf_of, .. }` patterns in the Neutron crate and a proxy constructor
-  change. Excluded by this task's rule, so only if you lift it.
+  change. Excluded by this task's rule, so only if you lift it. **This is what the code does** (with
+  `WithdrawInDenom` as its own message rather than a `denom` on `Withdraw`): see D1 in section 10.
 
 ## 2. Port registry (vault)
 
@@ -161,7 +162,7 @@ Built on `basic-adapter-cosmoshub` (admins, registered depositors, `standard_act
 ## 9. Open decisions
 
 - **D1. Message surface:** A (Hub-only untagged messages, `WithdrawInDenom`) or B (shared interface, touches the
-  Neutron crate). Recommended: A.
+  Neutron crate). Recommended: A. Decided: B, which is what the code does (D1 in section 10).
 - **D2. Exit fee in hATOM:** none in M1 (design: "free within the band"; below the band the port mints, so no
   floor), or a fee below `target − band` symmetric to the entry. Recommended: none in M1, the curve has the slot.
 - **D3. The mint's imbalance fee on hATOM exits:** passed to the exiter (they get less hATOM, so the vault never
