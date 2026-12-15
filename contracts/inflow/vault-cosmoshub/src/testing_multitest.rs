@@ -361,6 +361,57 @@ fn port_cap_applies_to_user_deposits_only() {
 }
 
 #[test]
+fn deposit_in_denom_cap_at_the_exact_boundary() {
+    let mut suite = Suite::new(Decimal::one(), Decimal::zero());
+    suite.register_port(None);
+    suite.enable_port(Some(&suite.user.clone()), 5_000_000);
+    suite.deposit_atom(1_000_000);
+    let user = suite.user.clone();
+    let admin = suite.admin.clone();
+    let control_center = suite.control_center.clone();
+    suite
+        .app
+        .execute_contract(
+            admin,
+            control_center,
+            &interface::inflow_control_center::ExecuteMsg::UpdateConfig {
+                config: interface::inflow_control_center::UpdateConfigData {
+                    deposit_cap: Some(Uint128::new(1_010_000)),
+                },
+            },
+            &[],
+        )
+        .unwrap();
+
+    let deposit = |suite: &mut Suite, amount: u128| {
+        suite.execute(
+            &user,
+            ExecuteMsg::Deposit { on_behalf_of: None },
+            &[Coin::new(amount, HATOM)],
+        )
+    };
+
+    // At rate 1, the pool value with the deposit included is 1,000,000 + amount.
+    let err = deposit(&mut suite, 10_001).unwrap_err();
+    assert!(
+        contract_error(err)
+            .to_string()
+            .contains("deposit cap has been reached"),
+        "one unit above the cap"
+    );
+
+    // Exactly at the cap: accepted.
+    deposit(&mut suite, 10_000).unwrap();
+    assert_eq!(suite.pool().total_pool_value.u128(), 1_010_000);
+
+    // Any further unit is above it.
+    let err = deposit(&mut suite, 1).unwrap_err();
+    assert!(contract_error(err)
+        .to_string()
+        .contains("deposit cap has been reached"));
+}
+
+#[test]
 fn entry_fee_above_the_band() {
     let mut suite = Suite::new(Decimal::one(), Decimal::zero());
     suite.register_port(None);
