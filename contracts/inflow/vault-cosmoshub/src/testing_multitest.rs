@@ -769,6 +769,49 @@ fn entry_is_enabled_only_with_an_allowed_depositor() {
 }
 
 #[test]
+fn release_surplus_stays_in_the_port_and_counts_in_the_vault_position() {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    suite.register_port(None);
+    suite.deposit_atom(1_000_000);
+    let user = suite.user.clone();
+    let vault = suite.vault.clone();
+    let port = suite.port.clone();
+    let user_hatom_before = suite.balance(&user, HATOM);
+
+    // The vault releases 8,000 hATOM it does not hold, sending 12,500 ATOM: hATOM mints
+    // 12,500 / 1.25 = 10,000 (min_out 8,000), 8,000 go to the user, 2,000 stay in the adapter.
+    suite
+        .app
+        .execute_contract(
+            vault.clone(),
+            port.clone(),
+            &hatom_port_adapter_cosmoshub::msg::ExecuteMsg::PortAction(
+                interface::inflow_port::PortInterfaceMsg::Release {
+                    amount: Uint128::new(8_000),
+                    recipient: user.to_string(),
+                },
+            ),
+            &[Coin::new(12_500u128, ATOM)],
+        )
+        .unwrap();
+    assert_eq!(suite.balance(&user, HATOM), user_hatom_before + 8_000);
+    assert_eq!(suite.balance(&port, HATOM), 2_000);
+    assert_eq!(suite.balance(&port, ATOM), 0);
+
+    let holdings: PortHoldingsResponse = suite
+        .query(QueryMsg::PortHoldings {
+            denom: HATOM.to_string(),
+        })
+        .unwrap();
+    assert_eq!(holdings.in_port.u128(), 2_000);
+    assert_eq!(holdings.in_adapters.u128(), 2_000);
+    assert_eq!(holdings.in_vault.u128(), 0);
+    assert_eq!(holdings.value.u128(), 2_500);
+    // 1,000,000 - 12,500 ATOM + 2,000 hATOM at 1.25.
+    assert_eq!(suite.pool().total_pool_value.u128(), 990_000);
+}
+
+#[test]
 fn release_is_only_for_the_vault() {
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     let user = suite.user.clone();
