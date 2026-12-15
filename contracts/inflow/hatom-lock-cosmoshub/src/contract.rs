@@ -214,6 +214,8 @@ fn withdraw(
     };
     // Only matured entries exit in the deposit denom.
     let matured_only = denom == config.deposit_denom;
+    // The entries are decremented before the vault call. This is safe: the vault message has no
+    // reply, so if it fails the whole transaction reverts, the decrement included.
     let consumed = consume(deps.storage, &owner, shares, env.block.time, matured_only)?;
 
     Ok(Response::new()
