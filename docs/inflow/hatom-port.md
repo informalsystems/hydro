@@ -206,6 +206,8 @@ These supersede the recommendations above where they differ.
   `PoolInfo`; placeholder curve; `Release` from the vault only; performance fee applies).
 - **D4:** `max` in hATOM units, applied only to what the port adapter itself holds, and only on user deposits in
   the port denom. Operator moves (`DepositToAdapterInDenom` into the port, `MoveAdapterFunds`) are not capped.
+  So `max` limits what users bring in through the port; hATOM the vault holds from deployments (its own balance,
+  other `NotTracked` adapters) is not limited by it. This is the intended limit.
 - **D6:** port registration by messages (`RegisterPort`, always disabled; `UpdatePort` enables). `MigrateMsg {}`
   unchanged.
 - **Reserve adapter (D6 addition, R1/R2):** a Hub-only registry (`RESERVE_ADAPTER`), not a shared
@@ -260,6 +262,9 @@ about it beyond the port's `allowed_depositor`.
 (`PortEntryWithoutDepositor`), for every port. `RegisterPort` always registers disabled, so it needs no check.
 Exits alone (`exit_enabled` with entry disabled) need no depositor.
 
+**Trust.** The hold depends on `allowed_depositor` being the lock. A whitelisted vault admin can change it with
+`UpdatePort` (to another address, or to none with entry disabled), which removes the hold for new entries.
+
 **Lock.**
 - **Config** (fixed at instantiate, no admin messages; only a wasm migration changes it): the vault, the port denom
   and `hold_seconds` (21 days at deployment; the contract has no 21-day constant). The deposit denom and the shares
@@ -290,6 +295,8 @@ Exits alone (`exit_enabled` with entry disabled) need no depositor.
 
 **Deployment** (ATOM vault, after section 7's steps): instantiate the lock (vault, hATOM denom, 21 days; migration
 admin as for the other Inflow contracts), then `UpdatePort { allowed_depositor: <lock>, entry_enabled: true, ... }`.
+That `UpdatePort` must set a real `max`: the port adapter's `AvailableForDeposit` is unlimited for hATOM, so `max`
+is the only limit on entries.
 
 **Choices made in the code, to confirm** (the design leaves them open; asked 2026-12-10, no answer yet): no admin;
 `hold_seconds` as an instantiate parameter; the 100-entry cap; entries always the sender's; amounts in shares; ATOM
