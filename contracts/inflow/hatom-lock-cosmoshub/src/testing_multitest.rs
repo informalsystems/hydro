@@ -4,9 +4,8 @@
 use cosmwasm_std::{Addr, Coin, Decimal, Uint128};
 use cw_multi_test::{error::AnyResult, AppResponse, ContractWrapper, Executor};
 use interface::inflow_vault::{
-    ExecuteMsg as BaseExecuteMsg, QueryMsg as BaseQueryMsg, UserWithdrawalRequestsResponse,
+    ExecuteMsg as VaultExecuteMsg, QueryMsg as VaultQueryMsg, UserWithdrawalRequestsResponse,
 };
-use vault_cosmoshub::msg::HubExecuteMsg;
 use vault_cosmoshub::multitest::{dec, Suite, ATOM, HATOM};
 
 use crate::{
@@ -167,9 +166,9 @@ fn a_direct_hatom_deposit_is_refused() {
     let user = s.user();
     let err = s
         .suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            VaultExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(1_000u128, HATOM)],
         )
         .unwrap_err();
@@ -254,9 +253,9 @@ fn an_atom_exit_the_vault_cannot_pay_now_queues_for_the_owner() {
     // Deploy all liquid deposit denom: the exit is queued by the vault, for the owner.
     let admin = s.suite.admin.clone();
     s.suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::WithdrawForDeployment {
+            VaultExecuteMsg::WithdrawForDeployment {
                 amount: Uint128::new(500_000),
             },
             &[],
@@ -270,11 +269,11 @@ fn an_atom_exit_the_vault_cannot_pay_now_queues_for_the_owner() {
         .wrap()
         .query_wasm_smart(
             &s.suite.vault,
-            &vault_cosmoshub::msg::QueryMsg::Base(BaseQueryMsg::UserWithdrawalRequests {
+            &VaultQueryMsg::UserWithdrawalRequests {
                 address: user.to_string(),
                 start_from: 0,
                 limit: 10,
-            }),
+            },
         )
         .unwrap();
     assert_eq!(requests.withdrawals.len(), 1);
@@ -331,9 +330,9 @@ fn a_lock_exit_fails_whole_when_the_vault_refuses() {
     let admin = s.suite.admin.clone();
     let lock = s.lock.clone();
     s.suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::UpdatePort {
+            VaultExecuteMsg::UpdatePort {
                 denom: HATOM.to_string(),
                 max: Uint128::new(5_000_000),
                 allowed_depositor: Some(lock.to_string()),

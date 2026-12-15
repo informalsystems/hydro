@@ -16,10 +16,8 @@ use cosmwasm_std::{
 use cw2::set_contract_version;
 use cw_storage_plus::Bound;
 use interface::inflow_vault::{
-    ConfigResponse as VaultConfigResponse, ExecuteMsg as BaseExecuteMsg, QueryMsg as BaseQueryMsg,
-};
-use vault_cosmoshub::msg::{
-    ExecuteMsg as VaultExecuteMsg, HubExecuteMsg, HubQueryMsg, PortInfo, QueryMsg as VaultQueryMsg,
+    ConfigResponse as VaultConfigResponse, ExecuteMsg as VaultExecuteMsg, PortInfo,
+    QueryMsg as VaultQueryMsg,
 };
 
 use crate::error::ContractError;
@@ -53,16 +51,15 @@ pub fn instantiate(
         return Err(ContractError::InvalidHold {});
     }
     let vault = deps.api.addr_validate(&msg.vault)?;
-    let vault_config: VaultConfigResponse = deps.querier.query_wasm_smart(
-        vault.to_string(),
-        &VaultQueryMsg::Base(BaseQueryMsg::Config {}),
-    )?;
+    let vault_config: VaultConfigResponse = deps
+        .querier
+        .query_wasm_smart(vault.to_string(), &VaultQueryMsg::Config {})?;
     deps.querier
         .query_wasm_smart::<PortInfo>(
             vault.to_string(),
-            &VaultQueryMsg::Hub(HubQueryMsg::Port {
+            &VaultQueryMsg::Port {
                 denom: msg.denom.clone(),
-            }),
+            },
         )
         .map_err(|_| ContractError::NoPort {
             denom: msg.denom.clone(),
@@ -140,9 +137,9 @@ fn deposit(
 
     let vault_deposit = WasmMsg::Execute {
         contract_addr: config.vault.to_string(),
-        msg: to_json_binary(&VaultExecuteMsg::Base(BaseExecuteMsg::Deposit {
+        msg: to_json_binary(&VaultExecuteMsg::Deposit {
             on_behalf_of: Some(env.contract.address.to_string()),
-        }))?,
+        })?,
         funds: vec![Coin::new(amount, config.denom.clone())],
     };
     Ok(Response::new().add_submessage(SubMsg::reply_on_success(vault_deposit, DEPOSIT_REPLY_ID)))
@@ -200,14 +197,14 @@ fn withdraw(
     let owner = info.sender;
 
     let vault_msg = if denom == config.denom {
-        VaultExecuteMsg::Hub(HubExecuteMsg::WithdrawInDenom {
+        VaultExecuteMsg::WithdrawInDenom {
             denom: denom.clone(),
             on_behalf_of: Some(owner.to_string()),
-        })
+        }
     } else if denom == config.deposit_denom {
-        VaultExecuteMsg::Base(BaseExecuteMsg::Withdraw {
+        VaultExecuteMsg::Withdraw {
             on_behalf_of: Some(owner.to_string()),
-        })
+        }
     } else {
         return Err(ContractError::InvalidDenom {
             denom: config.denom.clone(),

@@ -16,7 +16,9 @@ use cosmwasm_std::{
 };
 use interface::{
     inflow_adapter::{serialize_adapter_interface_msg, AdapterInterfaceMsg},
-    inflow_vault::{AdapterInfo, AllocationMode, Config},
+    inflow_vault::{
+        AdapterInfo, AllocationMode, Config, ReserveAdapterResponse, ReserveMoveDirection,
+    },
 };
 use token_bindings::{TokenFactoryMsg, TokenFactoryQuery};
 
@@ -26,7 +28,6 @@ use crate::{
         validate_address_is_whitelisted,
     },
     error::ContractError,
-    msg::{ReserveAdapterResponse, ReserveMoveDirection},
     state::{ADAPTERS, RESERVE_ADAPTER},
 };
 

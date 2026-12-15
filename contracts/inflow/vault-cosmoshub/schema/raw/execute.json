@@ -1,12 +1,840 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ExecuteMsg",
-  "anyOf": [
+  "oneOf": [
     {
-      "$ref": "#/definitions/ExecuteMsg"
+      "type": "object",
+      "required": [
+        "deposit"
+      ],
+      "properties": {
+        "deposit": {
+          "type": "object",
+          "properties": {
+            "on_behalf_of": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     },
     {
-      "$ref": "#/definitions/HubExecuteMsg"
+      "type": "object",
+      "required": [
+        "withdraw"
+      ],
+      "properties": {
+        "withdraw": {
+          "type": "object",
+          "properties": {
+            "on_behalf_of": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "cancel_withdrawal"
+      ],
+      "properties": {
+        "cancel_withdrawal": {
+          "type": "object",
+          "required": [
+            "withdrawal_ids"
+          ],
+          "properties": {
+            "withdrawal_ids": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "fulfill_pending_withdrawals"
+      ],
+      "properties": {
+        "fulfill_pending_withdrawals": {
+          "type": "object",
+          "required": [
+            "limit"
+          ],
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "claim_unbonded_withdrawals"
+      ],
+      "properties": {
+        "claim_unbonded_withdrawals": {
+          "type": "object",
+          "required": [
+            "withdrawal_ids"
+          ],
+          "properties": {
+            "withdrawal_ids": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "withdraw_for_deployment"
+      ],
+      "properties": {
+        "withdraw_for_deployment": {
+          "type": "object",
+          "required": [
+            "amount"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "deposit_from_deployment"
+      ],
+      "properties": {
+        "deposit_from_deployment": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "set_token_info_provider_contract"
+      ],
+      "properties": {
+        "set_token_info_provider_contract": {
+          "type": "object",
+          "properties": {
+            "address": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "add_to_whitelist"
+      ],
+      "properties": {
+        "add_to_whitelist": {
+          "type": "object",
+          "required": [
+            "address"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "remove_from_whitelist"
+      ],
+      "properties": {
+        "remove_from_whitelist": {
+          "type": "object",
+          "required": [
+            "address"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "update_config"
+      ],
+      "properties": {
+        "update_config": {
+          "type": "object",
+          "required": [
+            "config"
+          ],
+          "properties": {
+            "config": {
+              "$ref": "#/definitions/UpdateConfigData"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Register a new adapter for protocol integrations",
+      "type": "object",
+      "required": [
+        "register_adapter"
+      ],
+      "properties": {
+        "register_adapter": {
+          "type": "object",
+          "required": [
+            "address",
+            "allocation_mode",
+            "deployment_tracking",
+            "name"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "allocation_mode": {
+              "description": "Controls whether adapter participates in automated allocation",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AllocationMode"
+                }
+              ]
+            },
+            "deployment_tracking": {
+              "description": "Controls whether operations update Control Center's deployed amount",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/DeploymentTracking"
+                }
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Unregister an existing adapter",
+      "type": "object",
+      "required": [
+        "unregister_adapter"
+      ],
+      "properties": {
+        "unregister_adapter": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Set adapter's allocation mode (whitelisted only)",
+      "type": "object",
+      "required": [
+        "set_adapter_allocation_mode"
+      ],
+      "properties": {
+        "set_adapter_allocation_mode": {
+          "type": "object",
+          "required": [
+            "allocation_mode",
+            "name"
+          ],
+          "properties": {
+            "allocation_mode": {
+              "$ref": "#/definitions/AllocationMode"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Set adapter's deployment tracking mode (whitelisted only)",
+      "type": "object",
+      "required": [
+        "set_adapter_deployment_tracking"
+      ],
+      "properties": {
+        "set_adapter_deployment_tracking": {
+          "type": "object",
+          "required": [
+            "deployment_tracking",
+            "name"
+          ],
+          "properties": {
+            "deployment_tracking": {
+              "$ref": "#/definitions/DeploymentTracking"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Withdraw funds from an adapter to the vault contract (whitelisted only) Funds stay in contract until withdraw_for_deployment is called",
+      "type": "object",
+      "required": [
+        "withdraw_from_adapter"
+      ],
+      "properties": {
+        "withdraw_from_adapter": {
+          "type": "object",
+          "required": [
+            "adapter_name",
+            "amount"
+          ],
+          "properties": {
+            "adapter_name": {
+              "type": "string"
+            },
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Deposit funds from vault contract balance to an adapter (whitelisted only) Used for manual rebalancing between adapters",
+      "type": "object",
+      "required": [
+        "deposit_to_adapter"
+      ],
+      "properties": {
+        "deposit_to_adapter": {
+          "type": "object",
+          "required": [
+            "adapter_name",
+            "amount"
+          ],
+          "properties": {
+            "adapter_name": {
+              "type": "string"
+            },
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Move funds between adapters (whitelisted only) Allows transferring non-deposit_denom tokens For deposit_denom: behaves like WithdrawFromAdapter + DepositToAdapter For non-deposit_denom: requires same DeploymentTracking type",
+      "type": "object",
+      "required": [
+        "move_adapter_funds"
+      ],
+      "properties": {
+        "move_adapter_funds": {
+          "type": "object",
+          "required": [
+            "coin",
+            "from_adapter",
+            "to_adapter"
+          ],
+          "properties": {
+            "coin": {
+              "$ref": "#/definitions/Coin"
+            },
+            "from_adapter": {
+              "type": "string"
+            },
+            "to_adapter": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Mints fee shares to a recipient. Only callable by the control center.",
+      "type": "object",
+      "required": [
+        "mint_fee_shares"
+      ],
+      "properties": {
+        "mint_fee_shares": {
+          "type": "object",
+          "required": [
+            "amount",
+            "recipient"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "recipient": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Pause the vault — blocks Deposit, Withdraw, and CancelWithdrawal. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "pause"
+      ],
+      "properties": {
+        "pause": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Unpause the vault. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "unpause"
+      ],
+      "properties": {
+        "unpause": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Swaps the vault's deposit denom (Cosmos Hub vault only, whitelisted only). Only meaningful for denoms of (basically) the same value, e.g. USDC.noble to USDC.injective, since vault shares and queued withdrawals are denominated in raw token units and are not re-priced. Reverts if the vault contract or any registered adapter still holds the current deposit denom, either as a bank balance or as a position deployed in the adapter's external protocol. If a token info provider is configured, it must already support the new denom.",
+      "type": "object",
+      "required": [
+        "swap_deposit_denom"
+      ],
+      "properties": {
+        "swap_deposit_denom": {
+          "type": "object",
+          "required": [
+            "new_denom"
+          ],
+          "properties": {
+            "new_denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "One-time migration: mints vault shares and sends them to a conversion contract. Guarded by a one-shot flag — reverts if already called. Only implemented on the Cosmos Hub vault; returns Unauthorized on Neutron.",
+      "type": "object",
+      "required": [
+        "mint_for_migration"
+      ],
+      "properties": {
+        "mint_for_migration": {
+          "type": "object",
+          "required": [
+            "conversion_contract",
+            "shares_to_mint"
+          ],
+          "properties": {
+            "conversion_contract": {
+              "type": "string"
+            },
+            "deployed_amount": {
+              "description": "If set, calls UpdateDeployedAmount on the Control Center with this value.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "shares_to_mint": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Registers a port: deposits and withdrawals in `denom`, through the port adapter `adapter` (registered, `Manual`, `NotTracked`). Registered with entries and exits disabled; the vault values its holdings of `denom` at the port's rate from then on. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "register_port"
+      ],
+      "properties": {
+        "register_port": {
+          "type": "object",
+          "required": [
+            "adapter",
+            "denom",
+            "max"
+          ],
+          "properties": {
+            "adapter": {
+              "type": "string"
+            },
+            "allowed_depositor": {
+              "description": "When set, only this address may deposit `denom`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "denom": {
+              "type": "string"
+            },
+            "max": {
+              "description": "Cap on what the port adapter holds after a user deposit in `denom`, in `denom`.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Replaces a port's settings. Entry can't be enabled without an `allowed_depositor`. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "update_port"
+      ],
+      "properties": {
+        "update_port": {
+          "type": "object",
+          "required": [
+            "denom",
+            "entry_enabled",
+            "exit_enabled",
+            "max"
+          ],
+          "properties": {
+            "allowed_depositor": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "denom": {
+              "type": "string"
+            },
+            "entry_enabled": {
+              "type": "boolean"
+            },
+            "exit_enabled": {
+              "type": "boolean"
+            },
+            "max": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Removes a port. Refused while the vault or any of its live-valued adapters holds `denom`. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "unregister_port"
+      ],
+      "properties": {
+        "unregister_port": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Burns the vault shares sent and pays their value in `denom` (a registered port), at once and in full, or fails. Never queued.",
+      "type": "object",
+      "required": [
+        "withdraw_in_denom"
+      ],
+      "properties": {
+        "withdraw_in_denom": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "on_behalf_of": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "`WithdrawForDeployment` for a port denom: sends up to `amount` of the vault's `denom` to the caller and adds its value to the deployed amount. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "withdraw_for_deployment_in_denom"
+      ],
+      "properties": {
+        "withdraw_for_deployment_in_denom": {
+          "type": "object",
+          "required": [
+            "amount",
+            "denom"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "`DepositToAdapter` for a port denom. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "deposit_to_adapter_in_denom"
+      ],
+      "properties": {
+        "deposit_to_adapter_in_denom": {
+          "type": "object",
+          "required": [
+            "adapter_name",
+            "amount",
+            "denom"
+          ],
+          "properties": {
+            "adapter_name": {
+              "type": "string"
+            },
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "`WithdrawFromAdapter` for a port denom. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "withdraw_from_adapter_in_denom"
+      ],
+      "properties": {
+        "withdraw_from_adapter_in_denom": {
+          "type": "object",
+          "required": [
+            "adapter_name",
+            "amount",
+            "denom"
+          ],
+          "properties": {
+            "adapter_name": {
+              "type": "string"
+            },
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Makes `adapter_name` the vault's reserve adapter: excluded from the pool value, refused by the generic adapter paths, moved only by the control center through `MoveReserve`. It must be registered and `Manual`, and not serve a port. Refused while a reserve adapter is set: changing it takes `ClearReserveAdapter` first. Whitelisted only (the DAO), once the guarded control center is live.",
+      "type": "object",
+      "required": [
+        "set_reserve_adapter"
+      ],
+      "properties": {
+        "set_reserve_adapter": {
+          "type": "object",
+          "required": [
+            "adapter_name"
+          ],
+          "properties": {
+            "adapter_name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The vault has no reserve adapter any more; the adapter goes back to its registered allocation and tracking modes. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "clear_reserve_adapter"
+      ],
+      "properties": {
+        "clear_reserve_adapter": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Moves funds between the vault and its reserve adapter. Only callable by the control center. `amount` is in base tokens; the move shrinks to what is available. Never updates the deployed amount; works while the vault is paused.",
+      "type": "object",
+      "required": [
+        "move_reserve"
+      ],
+      "properties": {
+        "move_reserve": {
+          "type": "object",
+          "required": [
+            "amount",
+            "direction"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "direction": {
+              "$ref": "#/definitions/ReserveMoveDirection"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   ],
   "definitions": {
@@ -61,848 +889,6 @@
           "enum": [
             "not_tracked"
           ]
-        }
-      ]
-    },
-    "ExecuteMsg": {
-      "oneOf": [
-        {
-          "type": "object",
-          "required": [
-            "deposit"
-          ],
-          "properties": {
-            "deposit": {
-              "type": "object",
-              "properties": {
-                "on_behalf_of": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "withdraw"
-          ],
-          "properties": {
-            "withdraw": {
-              "type": "object",
-              "properties": {
-                "on_behalf_of": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "cancel_withdrawal"
-          ],
-          "properties": {
-            "cancel_withdrawal": {
-              "type": "object",
-              "required": [
-                "withdrawal_ids"
-              ],
-              "properties": {
-                "withdrawal_ids": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "uint64",
-                    "minimum": 0.0
-                  }
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "fulfill_pending_withdrawals"
-          ],
-          "properties": {
-            "fulfill_pending_withdrawals": {
-              "type": "object",
-              "required": [
-                "limit"
-              ],
-              "properties": {
-                "limit": {
-                  "type": "integer",
-                  "format": "uint64",
-                  "minimum": 0.0
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "claim_unbonded_withdrawals"
-          ],
-          "properties": {
-            "claim_unbonded_withdrawals": {
-              "type": "object",
-              "required": [
-                "withdrawal_ids"
-              ],
-              "properties": {
-                "withdrawal_ids": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "uint64",
-                    "minimum": 0.0
-                  }
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "withdraw_for_deployment"
-          ],
-          "properties": {
-            "withdraw_for_deployment": {
-              "type": "object",
-              "required": [
-                "amount"
-              ],
-              "properties": {
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "deposit_from_deployment"
-          ],
-          "properties": {
-            "deposit_from_deployment": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "set_token_info_provider_contract"
-          ],
-          "properties": {
-            "set_token_info_provider_contract": {
-              "type": "object",
-              "properties": {
-                "address": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "add_to_whitelist"
-          ],
-          "properties": {
-            "add_to_whitelist": {
-              "type": "object",
-              "required": [
-                "address"
-              ],
-              "properties": {
-                "address": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "remove_from_whitelist"
-          ],
-          "properties": {
-            "remove_from_whitelist": {
-              "type": "object",
-              "required": [
-                "address"
-              ],
-              "properties": {
-                "address": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "update_config"
-          ],
-          "properties": {
-            "update_config": {
-              "type": "object",
-              "required": [
-                "config"
-              ],
-              "properties": {
-                "config": {
-                  "$ref": "#/definitions/UpdateConfigData"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Register a new adapter for protocol integrations",
-          "type": "object",
-          "required": [
-            "register_adapter"
-          ],
-          "properties": {
-            "register_adapter": {
-              "type": "object",
-              "required": [
-                "address",
-                "allocation_mode",
-                "deployment_tracking",
-                "name"
-              ],
-              "properties": {
-                "address": {
-                  "type": "string"
-                },
-                "allocation_mode": {
-                  "description": "Controls whether adapter participates in automated allocation",
-                  "allOf": [
-                    {
-                      "$ref": "#/definitions/AllocationMode"
-                    }
-                  ]
-                },
-                "deployment_tracking": {
-                  "description": "Controls whether operations update Control Center's deployed amount",
-                  "allOf": [
-                    {
-                      "$ref": "#/definitions/DeploymentTracking"
-                    }
-                  ]
-                },
-                "description": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Unregister an existing adapter",
-          "type": "object",
-          "required": [
-            "unregister_adapter"
-          ],
-          "properties": {
-            "unregister_adapter": {
-              "type": "object",
-              "required": [
-                "name"
-              ],
-              "properties": {
-                "name": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Set adapter's allocation mode (whitelisted only)",
-          "type": "object",
-          "required": [
-            "set_adapter_allocation_mode"
-          ],
-          "properties": {
-            "set_adapter_allocation_mode": {
-              "type": "object",
-              "required": [
-                "allocation_mode",
-                "name"
-              ],
-              "properties": {
-                "allocation_mode": {
-                  "$ref": "#/definitions/AllocationMode"
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Set adapter's deployment tracking mode (whitelisted only)",
-          "type": "object",
-          "required": [
-            "set_adapter_deployment_tracking"
-          ],
-          "properties": {
-            "set_adapter_deployment_tracking": {
-              "type": "object",
-              "required": [
-                "deployment_tracking",
-                "name"
-              ],
-              "properties": {
-                "deployment_tracking": {
-                  "$ref": "#/definitions/DeploymentTracking"
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Withdraw funds from an adapter to the vault contract (whitelisted only) Funds stay in contract until withdraw_for_deployment is called",
-          "type": "object",
-          "required": [
-            "withdraw_from_adapter"
-          ],
-          "properties": {
-            "withdraw_from_adapter": {
-              "type": "object",
-              "required": [
-                "adapter_name",
-                "amount"
-              ],
-              "properties": {
-                "adapter_name": {
-                  "type": "string"
-                },
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Deposit funds from vault contract balance to an adapter (whitelisted only) Used for manual rebalancing between adapters",
-          "type": "object",
-          "required": [
-            "deposit_to_adapter"
-          ],
-          "properties": {
-            "deposit_to_adapter": {
-              "type": "object",
-              "required": [
-                "adapter_name",
-                "amount"
-              ],
-              "properties": {
-                "adapter_name": {
-                  "type": "string"
-                },
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Move funds between adapters (whitelisted only) Allows transferring non-deposit_denom tokens For deposit_denom: behaves like WithdrawFromAdapter + DepositToAdapter For non-deposit_denom: requires same DeploymentTracking type",
-          "type": "object",
-          "required": [
-            "move_adapter_funds"
-          ],
-          "properties": {
-            "move_adapter_funds": {
-              "type": "object",
-              "required": [
-                "coin",
-                "from_adapter",
-                "to_adapter"
-              ],
-              "properties": {
-                "coin": {
-                  "$ref": "#/definitions/Coin"
-                },
-                "from_adapter": {
-                  "type": "string"
-                },
-                "to_adapter": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Mints fee shares to a recipient. Only callable by the control center.",
-          "type": "object",
-          "required": [
-            "mint_fee_shares"
-          ],
-          "properties": {
-            "mint_fee_shares": {
-              "type": "object",
-              "required": [
-                "amount",
-                "recipient"
-              ],
-              "properties": {
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                },
-                "recipient": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Pause the vault — blocks Deposit, Withdraw, and CancelWithdrawal. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "pause"
-          ],
-          "properties": {
-            "pause": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Unpause the vault. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "unpause"
-          ],
-          "properties": {
-            "unpause": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Swaps the vault's deposit denom (Cosmos Hub vault only, whitelisted only). Only meaningful for denoms of (basically) the same value, e.g. USDC.noble to USDC.injective, since vault shares and queued withdrawals are denominated in raw token units and are not re-priced. Reverts if the vault contract or any registered adapter still holds the current deposit denom, either as a bank balance or as a position deployed in the adapter's external protocol. If a token info provider is configured, it must already support the new denom.",
-          "type": "object",
-          "required": [
-            "swap_deposit_denom"
-          ],
-          "properties": {
-            "swap_deposit_denom": {
-              "type": "object",
-              "required": [
-                "new_denom"
-              ],
-              "properties": {
-                "new_denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "One-time migration: mints vault shares and sends them to a conversion contract. Guarded by a one-shot flag — reverts if already called. Only implemented on the Cosmos Hub vault; returns Unauthorized on Neutron.",
-          "type": "object",
-          "required": [
-            "mint_for_migration"
-          ],
-          "properties": {
-            "mint_for_migration": {
-              "type": "object",
-              "required": [
-                "conversion_contract",
-                "shares_to_mint"
-              ],
-              "properties": {
-                "conversion_contract": {
-                  "type": "string"
-                },
-                "deployed_amount": {
-                  "description": "If set, calls UpdateDeployedAmount on the Control Center with this value.",
-                  "anyOf": [
-                    {
-                      "$ref": "#/definitions/Uint128"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "shares_to_mint": {
-                  "$ref": "#/definitions/Uint128"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        }
-      ]
-    },
-    "HubExecuteMsg": {
-      "oneOf": [
-        {
-          "description": "Registers a port: deposits and withdrawals in `denom`, through the port adapter `adapter` (registered, `Manual`, `NotTracked`). Registered with entries and exits disabled; the vault values its holdings of `denom` at the port's rate from then on. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "register_port"
-          ],
-          "properties": {
-            "register_port": {
-              "type": "object",
-              "required": [
-                "adapter",
-                "denom",
-                "max"
-              ],
-              "properties": {
-                "adapter": {
-                  "type": "string"
-                },
-                "allowed_depositor": {
-                  "description": "When set, only this address may deposit `denom`.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "denom": {
-                  "type": "string"
-                },
-                "max": {
-                  "description": "Cap on what the port adapter holds after a user deposit in `denom`, in `denom`.",
-                  "allOf": [
-                    {
-                      "$ref": "#/definitions/Uint128"
-                    }
-                  ]
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Replaces a port's settings. Entry can't be enabled without an `allowed_depositor`. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "update_port"
-          ],
-          "properties": {
-            "update_port": {
-              "type": "object",
-              "required": [
-                "denom",
-                "entry_enabled",
-                "exit_enabled",
-                "max"
-              ],
-              "properties": {
-                "allowed_depositor": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "denom": {
-                  "type": "string"
-                },
-                "entry_enabled": {
-                  "type": "boolean"
-                },
-                "exit_enabled": {
-                  "type": "boolean"
-                },
-                "max": {
-                  "$ref": "#/definitions/Uint128"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Removes a port. Refused while the vault or any of its live-valued adapters holds `denom`. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "unregister_port"
-          ],
-          "properties": {
-            "unregister_port": {
-              "type": "object",
-              "required": [
-                "denom"
-              ],
-              "properties": {
-                "denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Burns the vault shares sent and pays their value in `denom` (a registered port), at once and in full, or fails. Never queued.",
-          "type": "object",
-          "required": [
-            "withdraw_in_denom"
-          ],
-          "properties": {
-            "withdraw_in_denom": {
-              "type": "object",
-              "required": [
-                "denom"
-              ],
-              "properties": {
-                "denom": {
-                  "type": "string"
-                },
-                "on_behalf_of": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "`WithdrawForDeployment` for a port denom: sends up to `amount` of the vault's `denom` to the caller and adds its value to the deployed amount. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "withdraw_for_deployment_in_denom"
-          ],
-          "properties": {
-            "withdraw_for_deployment_in_denom": {
-              "type": "object",
-              "required": [
-                "amount",
-                "denom"
-              ],
-              "properties": {
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                },
-                "denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "`DepositToAdapter` for a port denom. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "deposit_to_adapter_in_denom"
-          ],
-          "properties": {
-            "deposit_to_adapter_in_denom": {
-              "type": "object",
-              "required": [
-                "adapter_name",
-                "amount",
-                "denom"
-              ],
-              "properties": {
-                "adapter_name": {
-                  "type": "string"
-                },
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                },
-                "denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "`WithdrawFromAdapter` for a port denom. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "withdraw_from_adapter_in_denom"
-          ],
-          "properties": {
-            "withdraw_from_adapter_in_denom": {
-              "type": "object",
-              "required": [
-                "adapter_name",
-                "amount",
-                "denom"
-              ],
-              "properties": {
-                "adapter_name": {
-                  "type": "string"
-                },
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                },
-                "denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Makes `adapter_name` the vault's reserve adapter: excluded from the pool value, refused by the generic adapter paths, moved only by the control center through `MoveReserve`. It must be registered and `Manual`, and not serve a port. Refused while a reserve adapter is set: changing it takes `ClearReserveAdapter` first. Whitelisted only (the DAO), once the guarded control center is live.",
-          "type": "object",
-          "required": [
-            "set_reserve_adapter"
-          ],
-          "properties": {
-            "set_reserve_adapter": {
-              "type": "object",
-              "required": [
-                "adapter_name"
-              ],
-              "properties": {
-                "adapter_name": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "The vault has no reserve adapter any more; the adapter goes back to its registered allocation and tracking modes. Whitelisted only.",
-          "type": "object",
-          "required": [
-            "clear_reserve_adapter"
-          ],
-          "properties": {
-            "clear_reserve_adapter": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Moves funds between the vault and its reserve adapter. Only callable by the control center. `amount` is in base tokens; the move shrinks to what is available. Never updates the deployed amount; works while the vault is paused.",
-          "type": "object",
-          "required": [
-            "move_reserve"
-          ],
-          "properties": {
-            "move_reserve": {
-              "type": "object",
-              "required": [
-                "amount",
-                "direction"
-              ],
-              "properties": {
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                },
-                "direction": {
-                  "$ref": "#/definitions/ReserveMoveDirection"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
         }
       ]
     },

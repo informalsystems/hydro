@@ -32,6 +32,7 @@ use token_bindings::{DenomUnit, FullDenomResponse, Metadata, TokenFactoryMsg, To
 use crate::{
     error::{new_generic_error, ContractError},
     msg::{DenomMetadata, InstantiateMsg, ReplyPayload},
+    ports, reserve,
     state::{
         get_next_payout_id, get_next_withdrawal_id, load_config, load_withdrawal_queue_info,
         ADAPTERS, CONFIG, LAST_FUNDED_WITHDRAWAL_ID, MIGRATION_MINTED, NEXT_PAYOUT_ID,
@@ -146,8 +147,7 @@ pub fn instantiate(
         ))
 }
 
-/// Handles the shared Inflow vault messages. The wasm entry point (`entry::execute`) also
-/// accepts the Hub-only messages and dispatches the shared ones here.
+#[cfg_attr(not(feature = "library"), entry_point)]
 pub fn execute(
     deps: DepsMut<TokenFactoryQuery>,
     env: Env,
@@ -245,6 +245,52 @@ pub fn execute(
             conversion_contract,
             deployed_amount,
         ),
+        ExecuteMsg::RegisterPort {
+            denom,
+            adapter,
+            max,
+            allowed_depositor,
+        } => ports::register_port(deps, info, &config, denom, adapter, max, allowed_depositor),
+        ExecuteMsg::UpdatePort {
+            denom,
+            max,
+            allowed_depositor,
+            entry_enabled,
+            exit_enabled,
+        } => ports::update_port(
+            deps,
+            info,
+            denom,
+            max,
+            allowed_depositor,
+            entry_enabled,
+            exit_enabled,
+        ),
+        ExecuteMsg::UnregisterPort { denom } => ports::unregister_port(deps, env, info, denom),
+        ExecuteMsg::WithdrawInDenom {
+            denom,
+            on_behalf_of,
+        } => ports::withdraw_in_denom(deps, env, info, &config, denom, on_behalf_of),
+        ExecuteMsg::WithdrawForDeploymentInDenom { denom, amount } => {
+            ports::withdraw_for_deployment_in_denom(deps, env, info, &config, denom, amount)
+        }
+        ExecuteMsg::DepositToAdapterInDenom {
+            adapter_name,
+            denom,
+            amount,
+        } => deposit_to_adapter(deps, env, info, &config, adapter_name, denom, amount, false),
+        ExecuteMsg::WithdrawFromAdapterInDenom {
+            adapter_name,
+            denom,
+            amount,
+        } => withdraw_from_adapter(deps, info, &config, adapter_name, denom, amount),
+        ExecuteMsg::SetReserveAdapter { adapter_name } => {
+            reserve::set_reserve_adapter(deps, info, adapter_name)
+        }
+        ExecuteMsg::ClearReserveAdapter {} => reserve::clear_reserve_adapter(deps, info),
+        ExecuteMsg::MoveReserve { direction, amount } => {
+            reserve::move_reserve(deps, env, info, &config, direction, amount)
+        }
     }
 }
 
@@ -2070,7 +2116,7 @@ pub(crate) fn build_update_deployed_amount_msg(
     }))
 }
 
-/// Handles the shared Inflow vault queries; see `entry::query`.
+#[cfg_attr(not(feature = "library"), entry_point)]
 pub fn query(deps: Deps<TokenFactoryQuery>, env: Env, msg: QueryMsg) -> StdResult<Binary> {
     match msg {
         QueryMsg::Config {} => to_json_binary(&query_config(&deps)?),
@@ -2120,6 +2166,41 @@ pub fn query(deps: Deps<TokenFactoryQuery>, env: Env, msg: QueryMsg) -> StdResul
         QueryMsg::AdapterInfo { name } => to_json_binary(&query_adapter_info(&deps, name)?),
         QueryMsg::DryRunDeposit { amount } => {
             to_json_binary(&query_dry_run_deposit(&deps, amount)?)
+        }
+        QueryMsg::Ports {} => to_json_binary(&ports::query_ports(&deps)?),
+        QueryMsg::Port { denom } => to_json_binary(&ports::load_port(deps.storage, &denom)?),
+        QueryMsg::PortHoldings { denom } => to_json_binary(&ports::query_port_holdings(
+            &deps,
+            &env,
+            &load_config(deps.storage)?,
+            denom,
+        )?),
+        QueryMsg::DryRunDepositInDenom { denom, amount } => {
+            to_json_binary(&ports::dry_run_deposit_in_denom(
+                &deps,
+                &env,
+                &load_config(deps.storage)?,
+                denom,
+                amount,
+            )?)
+        }
+        QueryMsg::DryRunWithdrawInDenom { denom, shares } => {
+            to_json_binary(&ports::dry_run_withdraw_in_denom(
+                &deps,
+                &env,
+                &load_config(deps.storage)?,
+                denom,
+                shares,
+            )?)
+        }
+        QueryMsg::MaxWithdrawInDenom { denom } => to_json_binary(&ports::max_withdraw_in_denom(
+            &deps,
+            &env,
+            &load_config(deps.storage)?,
+            denom,
+        )?),
+        QueryMsg::ReserveAdapter {} => {
+            to_json_binary(&reserve::query_reserve_adapter(deps.storage)?)
         }
     }
 }

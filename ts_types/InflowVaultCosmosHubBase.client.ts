@@ -6,7 +6,7 @@
 
 import { CosmWasmClient, SigningCosmWasmClient, ExecuteResult } from "@cosmjs/cosmwasm-stargate";
 import { StdFee } from "@cosmjs/amino";
-import { InstantiateMsg, DenomMetadata, ExecuteMsg, ExecuteMsg1, Uint128, AllocationMode, DeploymentTracking, HubExecuteMsg, ReserveMoveDirection, UpdateConfigData, Coin, QueryMsg, QueryMsg1, Order, HubQueryMsg, MigrateMsg, Addr, AdapterInfoResponse, AdapterInfo, ConfigResponse, Config, PoolInfoResponse, DryRunDepositInDenomResponse, DryRunWithdrawInDenomResponse, FundedWithdrawalRequestsResponse, AdaptersListResponse, MaxWithdrawInDenomResponse, PortInfo, Decimal, PortHoldingsResponse, PortsResponse, ReserveAdapterResponse, Timestamp, Uint64, UserPayoutsHistoryResponse, PayoutEntry, UserWithdrawalRequestsResponse, WithdrawalEntry, WhitelistResponse, WithdrawalQueueInfoResponse, WithdrawalQueueInfo } from "./InflowVaultCosmosHubBase.types";
+import { InstantiateMsg, DenomMetadata, ExecuteMsg, Uint128, AllocationMode, DeploymentTracking, ReserveMoveDirection, UpdateConfigData, Coin, QueryMsg, Order, MigrateMsg, Addr, AdapterInfoResponse, AdapterInfo, ConfigResponse, Config, PoolInfoResponse, DryRunDepositInDenomResponse, DryRunWithdrawInDenomResponse, FundedWithdrawalRequestsResponse, AdaptersListResponse, MaxWithdrawInDenomResponse, PortInfo, Decimal, PortHoldingsResponse, PortsResponse, ReserveAdapterResponse, Timestamp, Uint64, UserPayoutsHistoryResponse, PayoutEntry, UserWithdrawalRequestsResponse, WithdrawalEntry, WhitelistResponse, WithdrawalQueueInfoResponse, WithdrawalQueueInfo } from "./InflowVaultCosmosHubBase.types";
 export interface InflowVaultCosmosHubBaseReadOnlyInterface {
   contractAddress: string;
   config: () => Promise<ConfigResponse>;

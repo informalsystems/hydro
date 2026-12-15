@@ -1,5 +1,4 @@
 pub mod contract;
-pub mod entry;
 mod error;
 pub mod migration;
 pub mod msg;
@@ -20,3 +19,6 @@ mod testing_mocks;
 
 #[cfg(test)]
 mod testing_multitest;
+
+#[cfg(test)]
+mod testing_msg_json;

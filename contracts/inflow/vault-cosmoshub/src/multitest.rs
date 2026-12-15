@@ -22,8 +22,8 @@ use interface::{
         ExecuteMsg as CcExecuteMsg, PoolInfoResponse as CcPoolInfo, QueryMsg as CcQueryMsg,
     },
     inflow_vault::{
-        AllocationMode, ConfigResponse as VaultConfigResponse, DeploymentTracking,
-        ExecuteMsg as BaseExecuteMsg, QueryMsg as BaseQueryMsg,
+        AllocationMode, ConfigResponse as VaultConfigResponse, DeploymentTracking, ExecuteMsg,
+        QueryMsg,
     },
 };
 use serde::de::DeserializeOwned;
@@ -31,7 +31,7 @@ use token_bindings::{FullDenomResponse, TokenFactoryMsg, TokenFactoryQuery};
 
 use crate::{
     error::ContractError,
-    msg::{DenomMetadata, ExecuteMsg, HubExecuteMsg, HubQueryMsg, InstantiateMsg, QueryMsg},
+    msg::{DenomMetadata, InstantiateMsg},
 };
 
 pub const ATOM: &str = "uatom";
@@ -376,9 +376,9 @@ impl Suite {
         )));
         let vault_code = app.store_code(Box::new(
             ContractWrapper::new(
-                crate::entry::execute,
+                crate::contract::execute,
                 crate::contract::instantiate,
-                crate::entry::query,
+                crate::contract::query,
             )
             .with_reply(crate::contract::reply)
             .with_migrate(crate::migration::migrate::migrate),
@@ -497,7 +497,7 @@ impl Suite {
 
         let shares_denom = app
             .wrap()
-            .query_wasm_smart::<VaultConfigResponse>(&vault, &BaseQueryMsg::Config {})
+            .query_wasm_smart::<VaultConfigResponse>(&vault, &QueryMsg::Config {})
             .unwrap()
             .config
             .vault_shares_denom;
@@ -528,9 +528,9 @@ impl Suite {
             ),
         ] {
             suite
-                .base(
+                .execute(
                     &suite.admin.clone(),
-                    BaseExecuteMsg::RegisterAdapter {
+                    ExecuteMsg::RegisterAdapter {
                         name: name.to_string(),
                         address: address.to_string(),
                         description: None,
@@ -544,45 +544,25 @@ impl Suite {
         suite
     }
 
-    pub fn base(
+    pub fn execute(
         &mut self,
         sender: &Addr,
-        msg: BaseExecuteMsg,
+        msg: ExecuteMsg,
         funds: &[Coin],
     ) -> AnyResult<AppResponse> {
-        self.app.execute_contract(
-            sender.clone(),
-            self.vault.clone(),
-            &ExecuteMsg::Base(msg),
-            funds,
-        )
-    }
-
-    pub fn hub(
-        &mut self,
-        sender: &Addr,
-        msg: HubExecuteMsg,
-        funds: &[Coin],
-    ) -> AnyResult<AppResponse> {
-        self.app.execute_contract(
-            sender.clone(),
-            self.vault.clone(),
-            &ExecuteMsg::Hub(msg),
-            funds,
-        )
-    }
-
-    pub fn hub_query<T: DeserializeOwned>(&self, msg: HubQueryMsg) -> StdResult<T> {
         self.app
-            .wrap()
-            .query_wasm_smart(&self.vault, &QueryMsg::Hub(msg))
+            .execute_contract(sender.clone(), self.vault.clone(), &msg, funds)
+    }
+
+    pub fn query<T: DeserializeOwned>(&self, msg: QueryMsg) -> StdResult<T> {
+        self.app.wrap().query_wasm_smart(&self.vault, &msg)
     }
 
     pub fn register_port(&mut self, allowed_depositor: Option<&Addr>) {
         let admin = self.admin.clone();
-        self.hub(
+        self.execute(
             &admin,
-            HubExecuteMsg::RegisterPort {
+            ExecuteMsg::RegisterPort {
                 denom: HATOM.to_string(),
                 adapter: PORT_ADAPTER.to_string(),
                 max: Uint128::new(5_000_000),
@@ -595,9 +575,9 @@ impl Suite {
 
     pub fn enable_port(&mut self, allowed_depositor: Option<&Addr>, max: u128) {
         let admin = self.admin.clone();
-        self.hub(
+        self.execute(
             &admin,
-            HubExecuteMsg::UpdatePort {
+            ExecuteMsg::UpdatePort {
                 denom: HATOM.to_string(),
                 max: Uint128::new(max),
                 allowed_depositor: allowed_depositor.map(|a| a.to_string()),
@@ -643,9 +623,9 @@ impl Suite {
 
     pub fn deposit_atom(&mut self, amount: u128) {
         let user = self.user.clone();
-        self.base(
+        self.execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(amount, ATOM)],
         )
         .unwrap();

@@ -22,8 +22,7 @@ export interface DenomMetadata {
   uri?: string | null;
   uri_hash?: string | null;
 }
-export type ExecuteMsg = ExecuteMsg1 | HubExecuteMsg;
-export type ExecuteMsg1 = {
+export type ExecuteMsg = {
   deposit: {
     on_behalf_of?: string | null;
   };
@@ -122,11 +121,7 @@ export type ExecuteMsg1 = {
     deployed_amount?: Uint128 | null;
     shares_to_mint: Uint128;
   };
-};
-export type Uint128 = string;
-export type AllocationMode = "automated" | "manual";
-export type DeploymentTracking = "tracked" | "not_tracked";
-export type HubExecuteMsg = {
+} | {
   register_port: {
     adapter: string;
     allowed_depositor?: string | null;
@@ -179,6 +174,9 @@ export type HubExecuteMsg = {
     direction: ReserveMoveDirection;
   };
 };
+export type Uint128 = string;
+export type AllocationMode = "automated" | "manual";
+export type DeploymentTracking = "tracked" | "not_tracked";
 export type ReserveMoveDirection = "to_reserve" | "from_reserve";
 export interface UpdateConfigData {
   max_withdrawals_per_user?: number | null;
@@ -187,8 +185,7 @@ export interface Coin {
   amount: Uint128;
   denom: string;
 }
-export type QueryMsg = QueryMsg1 | HubQueryMsg;
-export type QueryMsg1 = {
+export type QueryMsg = {
   config: {};
 } | {
   pool_info: {};
@@ -237,9 +234,7 @@ export type QueryMsg1 = {
   dry_run_deposit: {
     amount: Uint128;
   };
-};
-export type Order = "ascending" | "descending";
-export type HubQueryMsg = {
+} | {
   ports: {};
 } | {
   port: {
@@ -266,6 +261,7 @@ export type HubQueryMsg = {
 } | {
   reserve_adapter: {};
 };
+export type Order = "ascending" | "descending";
 export interface MigrateMsg {}
 export type Addr = string;
 export interface AdapterInfoResponse {

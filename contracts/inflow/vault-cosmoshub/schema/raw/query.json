@@ -1,462 +1,448 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "QueryMsg",
-  "anyOf": [
+  "oneOf": [
     {
-      "$ref": "#/definitions/QueryMsg"
+      "type": "object",
+      "required": [
+        "config"
+      ],
+      "properties": {
+        "config": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     },
     {
-      "$ref": "#/definitions/HubQueryMsg"
-    }
-  ],
-  "definitions": {
-    "HubQueryMsg": {
-      "oneOf": [
-        {
+      "type": "object",
+      "required": [
+        "pool_info"
+      ],
+      "properties": {
+        "pool_info": {
           "type": "object",
-          "required": [
-            "ports"
-          ],
-          "properties": {
-            "ports": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
           "additionalProperties": false
-        },
-        {
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "shares_equivalent_value"
+      ],
+      "properties": {
+        "shares_equivalent_value": {
           "type": "object",
           "required": [
-            "port"
+            "shares"
           ],
           "properties": {
-            "port": {
-              "type": "object",
-              "required": [
-                "denom"
-              ],
-              "properties": {
-                "denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "What the vault holds in a port denom and its value at the port's rate.",
-          "type": "object",
-          "required": [
-            "port_holdings"
-          ],
-          "properties": {
-            "port_holdings": {
-              "type": "object",
-              "required": [
-                "denom"
-              ],
-              "properties": {
-                "denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Simulates a deposit in a port denom (deposit cap and allowed depositor not checked).",
-          "type": "object",
-          "required": [
-            "dry_run_deposit_in_denom"
-          ],
-          "properties": {
-            "dry_run_deposit_in_denom": {
-              "type": "object",
-              "required": [
-                "amount",
-                "denom"
-              ],
-              "properties": {
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                },
-                "denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Simulates `WithdrawInDenom` for `shares`.",
-          "type": "object",
-          "required": [
-            "dry_run_withdraw_in_denom"
-          ],
-          "properties": {
-            "dry_run_withdraw_in_denom": {
-              "type": "object",
-              "required": [
-                "denom",
-                "shares"
-              ],
-              "properties": {
-                "denom": {
-                  "type": "string"
-                },
-                "shares": {
-                  "$ref": "#/definitions/Uint128"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "The largest `WithdrawInDenom` payable now.",
-          "type": "object",
-          "required": [
-            "max_withdraw_in_denom"
-          ],
-          "properties": {
-            "max_withdraw_in_denom": {
-              "type": "object",
-              "required": [
-                "denom"
-              ],
-              "properties": {
-                "denom": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "The vault's reserve adapter, if any.",
-          "type": "object",
-          "required": [
-            "reserve_adapter"
-          ],
-          "properties": {
-            "reserve_adapter": {
-              "type": "object",
-              "additionalProperties": false
+            "shares": {
+              "$ref": "#/definitions/Uint128"
             }
           },
           "additionalProperties": false
         }
-      ]
+      },
+      "additionalProperties": false
     },
+    {
+      "type": "object",
+      "required": [
+        "user_shares_equivalent_value"
+      ],
+      "properties": {
+        "user_shares_equivalent_value": {
+          "type": "object",
+          "required": [
+            "address"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Returns the number of tokens that are available for deployment, considering the amount required for any pending withdrawals.",
+      "type": "object",
+      "required": [
+        "available_for_deployment"
+      ],
+      "properties": {
+        "available_for_deployment": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "withdrawal_queue_info"
+      ],
+      "properties": {
+        "withdrawal_queue_info": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Number of tokens that needs to be provided to the contract in order to fund all pending withdrawal requests that have not been funded yet.",
+      "type": "object",
+      "required": [
+        "amount_to_fund_pending_withdrawals"
+      ],
+      "properties": {
+        "amount_to_fund_pending_withdrawals": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Returns a list of withdrawal request IDs that have been marked as funded and are ready to be paid out to users, but have not been paid out yet.",
+      "type": "object",
+      "required": [
+        "funded_withdrawal_requests"
+      ],
+      "properties": {
+        "funded_withdrawal_requests": {
+          "type": "object",
+          "required": [
+            "limit"
+          ],
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Returns a list of withdrawal requests made by the given user.",
+      "type": "object",
+      "required": [
+        "user_withdrawal_requests"
+      ],
+      "properties": {
+        "user_withdrawal_requests": {
+          "type": "object",
+          "required": [
+            "address",
+            "limit",
+            "start_from"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "start_from": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Returns a list of executed payouts for the given user.",
+      "type": "object",
+      "required": [
+        "user_payouts_history"
+      ],
+      "properties": {
+        "user_payouts_history": {
+          "type": "object",
+          "required": [
+            "address",
+            "limit",
+            "order",
+            "start_from"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "order": {
+              "$ref": "#/definitions/Order"
+            },
+            "start_from": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "whitelist"
+      ],
+      "properties": {
+        "whitelist": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Returns the pool info of the Control Center contract.",
+      "type": "object",
+      "required": [
+        "control_center_pool_info"
+      ],
+      "properties": {
+        "control_center_pool_info": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Returns a list of all registered adapters",
+      "type": "object",
+      "required": [
+        "list_adapters"
+      ],
+      "properties": {
+        "list_adapters": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Returns information about a specific adapter",
+      "type": "object",
+      "required": [
+        "adapter_info"
+      ],
+      "properties": {
+        "adapter_info": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Simulates a deposit and returns the number of vault shares that would be minted for the given amount of the deposit token, without executing it. Note: this query does not enforce the deposit cap. It will return a share amount even if the deposit would be rejected due to the cap being reached.",
+      "type": "object",
+      "required": [
+        "dry_run_deposit"
+      ],
+      "properties": {
+        "dry_run_deposit": {
+          "type": "object",
+          "required": [
+            "amount"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "ports"
+      ],
+      "properties": {
+        "ports": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "port": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "What the vault holds in a port denom and its value at the port's rate.",
+      "type": "object",
+      "required": [
+        "port_holdings"
+      ],
+      "properties": {
+        "port_holdings": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Simulates a deposit in a port denom (deposit cap and allowed depositor not checked).",
+      "type": "object",
+      "required": [
+        "dry_run_deposit_in_denom"
+      ],
+      "properties": {
+        "dry_run_deposit_in_denom": {
+          "type": "object",
+          "required": [
+            "amount",
+            "denom"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Simulates `WithdrawInDenom` for `shares`.",
+      "type": "object",
+      "required": [
+        "dry_run_withdraw_in_denom"
+      ],
+      "properties": {
+        "dry_run_withdraw_in_denom": {
+          "type": "object",
+          "required": [
+            "denom",
+            "shares"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "shares": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The largest `WithdrawInDenom` payable now.",
+      "type": "object",
+      "required": [
+        "max_withdraw_in_denom"
+      ],
+      "properties": {
+        "max_withdraw_in_denom": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The vault's reserve adapter, if any.",
+      "type": "object",
+      "required": [
+        "reserve_adapter"
+      ],
+      "properties": {
+        "reserve_adapter": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
     "Order": {
       "type": "string",
       "enum": [
         "ascending",
         "descending"
-      ]
-    },
-    "QueryMsg": {
-      "oneOf": [
-        {
-          "type": "object",
-          "required": [
-            "config"
-          ],
-          "properties": {
-            "config": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "pool_info"
-          ],
-          "properties": {
-            "pool_info": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "shares_equivalent_value"
-          ],
-          "properties": {
-            "shares_equivalent_value": {
-              "type": "object",
-              "required": [
-                "shares"
-              ],
-              "properties": {
-                "shares": {
-                  "$ref": "#/definitions/Uint128"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "user_shares_equivalent_value"
-          ],
-          "properties": {
-            "user_shares_equivalent_value": {
-              "type": "object",
-              "required": [
-                "address"
-              ],
-              "properties": {
-                "address": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Returns the number of tokens that are available for deployment, considering the amount required for any pending withdrawals.",
-          "type": "object",
-          "required": [
-            "available_for_deployment"
-          ],
-          "properties": {
-            "available_for_deployment": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "withdrawal_queue_info"
-          ],
-          "properties": {
-            "withdrawal_queue_info": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Number of tokens that needs to be provided to the contract in order to fund all pending withdrawal requests that have not been funded yet.",
-          "type": "object",
-          "required": [
-            "amount_to_fund_pending_withdrawals"
-          ],
-          "properties": {
-            "amount_to_fund_pending_withdrawals": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Returns a list of withdrawal request IDs that have been marked as funded and are ready to be paid out to users, but have not been paid out yet.",
-          "type": "object",
-          "required": [
-            "funded_withdrawal_requests"
-          ],
-          "properties": {
-            "funded_withdrawal_requests": {
-              "type": "object",
-              "required": [
-                "limit"
-              ],
-              "properties": {
-                "limit": {
-                  "type": "integer",
-                  "format": "uint64",
-                  "minimum": 0.0
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Returns a list of withdrawal requests made by the given user.",
-          "type": "object",
-          "required": [
-            "user_withdrawal_requests"
-          ],
-          "properties": {
-            "user_withdrawal_requests": {
-              "type": "object",
-              "required": [
-                "address",
-                "limit",
-                "start_from"
-              ],
-              "properties": {
-                "address": {
-                  "type": "string"
-                },
-                "limit": {
-                  "type": "integer",
-                  "format": "uint32",
-                  "minimum": 0.0
-                },
-                "start_from": {
-                  "type": "integer",
-                  "format": "uint32",
-                  "minimum": 0.0
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Returns a list of executed payouts for the given user.",
-          "type": "object",
-          "required": [
-            "user_payouts_history"
-          ],
-          "properties": {
-            "user_payouts_history": {
-              "type": "object",
-              "required": [
-                "address",
-                "limit",
-                "order",
-                "start_from"
-              ],
-              "properties": {
-                "address": {
-                  "type": "string"
-                },
-                "limit": {
-                  "type": "integer",
-                  "format": "uint32",
-                  "minimum": 0.0
-                },
-                "order": {
-                  "$ref": "#/definitions/Order"
-                },
-                "start_from": {
-                  "type": "integer",
-                  "format": "uint32",
-                  "minimum": 0.0
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "whitelist"
-          ],
-          "properties": {
-            "whitelist": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Returns the pool info of the Control Center contract.",
-          "type": "object",
-          "required": [
-            "control_center_pool_info"
-          ],
-          "properties": {
-            "control_center_pool_info": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Returns a list of all registered adapters",
-          "type": "object",
-          "required": [
-            "list_adapters"
-          ],
-          "properties": {
-            "list_adapters": {
-              "type": "object",
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Returns information about a specific adapter",
-          "type": "object",
-          "required": [
-            "adapter_info"
-          ],
-          "properties": {
-            "adapter_info": {
-              "type": "object",
-              "required": [
-                "name"
-              ],
-              "properties": {
-                "name": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "description": "Simulates a deposit and returns the number of vault shares that would be minted for the given amount of the deposit token, without executing it. Note: this query does not enforce the deposit cap. It will return a share amount even if the deposit would be rejected due to the cap being reached.",
-          "type": "object",
-          "required": [
-            "dry_run_deposit"
-          ],
-          "properties": {
-            "dry_run_deposit": {
-              "type": "object",
-              "required": [
-                "amount"
-              ],
-              "properties": {
-                "amount": {
-                  "$ref": "#/definitions/Uint128"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        }
       ]
     },
     "Uint128": {

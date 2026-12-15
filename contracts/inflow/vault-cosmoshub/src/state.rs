@@ -1,9 +1,8 @@
 use cosmwasm_std::{Addr, StdResult, Storage};
 
-use crate::msg::PortInfo;
 use cw_storage_plus::{Item, Map};
 use interface::inflow_vault::{
-    AdapterInfo, Config, PayoutEntry, WithdrawalEntry, WithdrawalQueueInfo,
+    AdapterInfo, Config, PayoutEntry, PortInfo, WithdrawalEntry, WithdrawalQueueInfo,
 };
 
 /// Configuration of the Inflow smart contract

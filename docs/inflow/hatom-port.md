@@ -194,9 +194,12 @@ Built on `basic-adapter-cosmoshub` (admins, registered depositors, `standard_act
 
 These supersede the recommendations above where they differ.
 
-- **D1:** Hub-only untagged `ExecuteMsg` / `QueryMsg` in `vault-cosmoshub/src/msg.rs` (`Base` = the shared
-  messages, unchanged JSON; `Hub` = the new ones). Shared types and the Neutron crate untouched. The wasm entry
-  points are in `entry.rs`; `contract::execute` / `contract::query` keep the shared types.
+- **D1:** the new messages (ports, `WithdrawInDenom`, the `InDenom` deployment calls, the reserve adapter) and
+  their types are variants of the shared `interface::inflow_vault::{ExecuteMsg, QueryMsg}`, next to the existing
+  ones, whose JSON is unchanged (pinned by `vault-cosmoshub/src/testing_msg_json.rs`). The Hub vault's
+  `contract::execute` / `contract::query` are the wasm entry points and match every variant (the new ones go to
+  `ports.rs` / `reserve.rs`). The Neutron vault, whose deployed code is final, has one arm per entry point that
+  returns a "not supported" error for them.
 - **D2, D3, D5, D10, D11, D12:** as recommended (no exit fee; the mint's imbalance fee goes to the exiter, since the
   port mints with `base_needed = value - held value` and pays what that mints; a failing port query fails
   `PoolInfo`; placeholder curve; `Release` from the vault only; performance fee applies).

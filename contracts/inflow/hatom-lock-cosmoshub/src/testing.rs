@@ -7,11 +7,8 @@ use cosmwasm_std::{
     SubMsgResult, SystemError, SystemResult, Uint128, WasmMsg, WasmQuery,
 };
 use interface::inflow_vault::{
-    Config as VaultConfig, ConfigResponse as VaultConfigResponse, ExecuteMsg as BaseExecuteMsg,
-    QueryMsg as BaseQueryMsg,
-};
-use vault_cosmoshub::msg::{
-    ExecuteMsg as VaultExecuteMsg, HubExecuteMsg, HubQueryMsg, PortInfo, QueryMsg as VaultQueryMsg,
+    Config as VaultConfig, ConfigResponse as VaultConfigResponse, ExecuteMsg as VaultExecuteMsg,
+    PortInfo, QueryMsg as VaultQueryMsg,
 };
 
 use crate::{
@@ -39,7 +36,7 @@ fn mock_vault(querier: &mut MockQuerier, vault: Addr) {
             });
         }
         let answer = match from_json::<VaultQueryMsg>(msg).unwrap() {
-            VaultQueryMsg::Base(BaseQueryMsg::Config {}) => to_json_binary(&VaultConfigResponse {
+            VaultQueryMsg::Config {} => to_json_binary(&VaultConfigResponse {
                 config: VaultConfig {
                     deposit_denom: DEPOSIT_DENOM.to_string(),
                     vault_shares_denom: SHARES.to_string(),
@@ -48,16 +45,14 @@ fn mock_vault(querier: &mut MockQuerier, vault: Addr) {
                     max_withdrawals_per_user: 10,
                 },
             }),
-            VaultQueryMsg::Hub(HubQueryMsg::Port { denom }) if denom == PORT_DENOM => {
-                to_json_binary(&PortInfo {
-                    denom,
-                    adapter: "port-adapter".to_string(),
-                    max: Uint128::MAX,
-                    allowed_depositor: None,
-                    entry_enabled: true,
-                    exit_enabled: true,
-                })
-            }
+            VaultQueryMsg::Port { denom } if denom == PORT_DENOM => to_json_binary(&PortInfo {
+                denom,
+                adapter: "port-adapter".to_string(),
+                max: Uint128::MAX,
+                allowed_depositor: None,
+                entry_enabled: true,
+                exit_enabled: true,
+            }),
             _ => return SystemResult::Ok(ContractResult::Err("no port".to_string())),
         };
         SystemResult::Ok(ContractResult::Ok(answer.unwrap()))
@@ -261,9 +256,9 @@ fn deposit_sends_the_port_denom_to_the_vault_for_the_lock_and_records_one_entry(
     let (msg, funds) = vault_call(&res);
     assert_eq!(
         msg,
-        VaultExecuteMsg::Base(BaseExecuteMsg::Deposit {
+        VaultExecuteMsg::Deposit {
             on_behalf_of: Some(s.env.contract.address.to_string())
-        })
+        }
     );
     assert_eq!(funds, vec![Coin::new(500u128, PORT_DENOM)]);
 
@@ -387,10 +382,10 @@ fn exit_in_the_port_denom_takes_held_entries_oldest_first() {
     let (msg, funds) = vault_call(&res);
     assert_eq!(
         msg,
-        VaultExecuteMsg::Hub(HubExecuteMsg::WithdrawInDenom {
+        VaultExecuteMsg::WithdrawInDenom {
             denom: PORT_DENOM.to_string(),
             on_behalf_of: Some(alice.to_string()),
-        })
+        }
     );
     assert_eq!(funds, vec![Coin::new(250u128, SHARES)]);
     // The first entry is gone, the second keeps its release time with what is left.
@@ -440,9 +435,9 @@ fn exit_in_the_deposit_denom_takes_matured_entries_only() {
     let (msg, funds) = vault_call(&res);
     assert_eq!(
         msg,
-        VaultExecuteMsg::Base(BaseExecuteMsg::Withdraw {
+        VaultExecuteMsg::Withdraw {
             on_behalf_of: Some(alice.to_string())
-        })
+        }
     );
     assert_eq!(funds, vec![Coin::new(60u128, SHARES)]);
     assert_eq!(s.entry_shares(&alice), vec![(0, 40), (1, 200)]);

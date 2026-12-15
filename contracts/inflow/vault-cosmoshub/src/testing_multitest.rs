@@ -7,18 +7,12 @@ use interface::{
     inflow_control_center::{PoolInfoResponse as CcPoolInfo, QueryMsg as CcQueryMsg},
     inflow_vault::{
         AllocationMode, Config as VaultConfig, ConfigResponse as VaultConfigResponse,
-        DeploymentTracking, ExecuteMsg as BaseExecuteMsg, QueryMsg as BaseQueryMsg,
+        DeploymentTracking, DryRunDepositInDenomResponse, DryRunWithdrawInDenomResponse,
+        ExecuteMsg, MaxWithdrawInDenomResponse, PortHoldingsResponse, QueryMsg,
     },
 };
 
-use crate::{
-    error::ContractError,
-    msg::{
-        DryRunDepositInDenomResponse, DryRunWithdrawInDenomResponse, ExecuteMsg, HubExecuteMsg,
-        HubQueryMsg, MaxWithdrawInDenomResponse, PortHoldingsResponse, QueryMsg,
-    },
-    multitest::*,
-};
+use crate::{error::ContractError, multitest::*};
 
 // ========== TESTS ==========
 
@@ -38,9 +32,9 @@ fn atom_deposit_and_withdraw_unchanged_with_a_disabled_port() {
     let shares = suite.shares_denom.clone();
     let atom_before = suite.balance(&user, ATOM);
     suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Withdraw { on_behalf_of: None },
+            ExecuteMsg::Withdraw { on_behalf_of: None },
             &[Coin::new(40_000u128, shares.as_str())],
         )
         .unwrap();
@@ -55,9 +49,9 @@ fn port_is_disabled_when_registered() {
     let user = suite.user.clone();
 
     let err = suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(1_000u128, HATOM)],
         )
         .unwrap_err();
@@ -68,9 +62,9 @@ fn port_is_disabled_when_registered() {
 
     let shares = suite.shares_denom.clone();
     let err = suite
-        .hub(
+        .execute(
             &user,
-            HubExecuteMsg::WithdrawInDenom {
+            ExecuteMsg::WithdrawInDenom {
                 denom: HATOM.to_string(),
                 on_behalf_of: None,
             },
@@ -89,9 +83,9 @@ fn unregistered_denom_deposit_is_refused() {
     let user = suite.user.clone();
     // No port registered: hATOM is just another denom, refused as before.
     let err = suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(1_000u128, HATOM)],
         )
         .unwrap_err();
@@ -111,9 +105,9 @@ fn unauthorized_depositor_is_refused_and_the_allowed_one_deposits() {
 
     let user = suite.user.clone();
     let err = suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(1_000u128, HATOM)],
         )
         .unwrap_err();
@@ -125,9 +119,9 @@ fn unauthorized_depositor_is_refused_and_the_allowed_one_deposits() {
     // The allowed depositor deposits on its own behalf; 8,000 hATOM at 1.25 = 10,000 ATOM,
     // within the band (share ~1%): no fee, shares 1:1 with the value.
     suite
-        .base(
+        .execute(
             &lock,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(8_000u128, HATOM)],
         )
         .unwrap();
@@ -147,7 +141,7 @@ fn hatom_quote_and_release_from_holdings() {
     let shares_denom = suite.shares_denom.clone();
 
     let dry: DryRunDepositInDenomResponse = suite
-        .hub_query(HubQueryMsg::DryRunDepositInDenom {
+        .query(QueryMsg::DryRunDepositInDenom {
             denom: HATOM.to_string(),
             amount: Uint128::new(40_000),
         })
@@ -157,9 +151,9 @@ fn hatom_quote_and_release_from_holdings() {
 
     let shares_before = suite.balance(&user, &shares_denom);
     suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(40_000u128, HATOM)],
         )
         .unwrap();
@@ -169,7 +163,7 @@ fn hatom_quote_and_release_from_holdings() {
     // Exit 20,000 shares (20,000 ATOM of value) in hATOM: 16,000 hATOM from the port's holdings,
     // no ATOM sent along.
     let quote: DryRunWithdrawInDenomResponse = suite
-        .hub_query(HubQueryMsg::DryRunWithdrawInDenom {
+        .query(QueryMsg::DryRunWithdrawInDenom {
             denom: HATOM.to_string(),
             shares: Uint128::new(20_000),
         })
@@ -180,9 +174,9 @@ fn hatom_quote_and_release_from_holdings() {
     let hatom_before = suite.balance(&user, HATOM);
     let vault_atom_before = suite.balance(&suite.vault.clone(), ATOM);
     suite
-        .hub(
+        .execute(
             &user,
-            HubExecuteMsg::WithdrawInDenom {
+            ExecuteMsg::WithdrawInDenom {
                 denom: HATOM.to_string(),
                 on_behalf_of: None,
             },
@@ -207,9 +201,9 @@ fn hatom_exit_mints_the_shortfall_with_vault_atom() {
 
     // The port holds 4,000 hATOM (5,000 ATOM).
     suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(4_000u128, HATOM)],
         )
         .unwrap();
@@ -217,7 +211,7 @@ fn hatom_exit_mints_the_shortfall_with_vault_atom() {
     // Exit 30,000 ATOM of value: 4,000 hATOM held (5,000) + 25,000 ATOM sent to mint
     // 25,000 / 1.25 x 0.99 = 19,800 hATOM.
     let quote: DryRunWithdrawInDenomResponse = suite
-        .hub_query(HubQueryMsg::DryRunWithdrawInDenom {
+        .query(QueryMsg::DryRunWithdrawInDenom {
             denom: HATOM.to_string(),
             shares: Uint128::new(30_000),
         })
@@ -228,9 +222,9 @@ fn hatom_exit_mints_the_shortfall_with_vault_atom() {
     let hatom_before = suite.balance(&user, HATOM);
     let vault_atom_before = suite.balance(&suite.vault.clone(), ATOM);
     suite
-        .hub(
+        .execute(
             &user,
-            HubExecuteMsg::WithdrawInDenom {
+            ExecuteMsg::WithdrawInDenom {
                 denom: HATOM.to_string(),
                 on_behalf_of: None,
             },
@@ -260,9 +254,9 @@ fn hatom_exit_refused_when_liquid_atom_is_short() {
 
     // Deploy 90,000 ATOM: 10,000 liquid left.
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::WithdrawForDeployment {
+            ExecuteMsg::WithdrawForDeployment {
                 amount: Uint128::new(90_000),
             },
             &[],
@@ -270,7 +264,7 @@ fn hatom_exit_refused_when_liquid_atom_is_short() {
         .unwrap();
 
     let max: MaxWithdrawInDenomResponse = suite
-        .hub_query(HubQueryMsg::MaxWithdrawInDenom {
+        .query(QueryMsg::MaxWithdrawInDenom {
             denom: HATOM.to_string(),
         })
         .unwrap();
@@ -279,9 +273,9 @@ fn hatom_exit_refused_when_liquid_atom_is_short() {
     assert_eq!(max.shares.u128(), 10_000);
 
     let err = suite
-        .hub(
+        .execute(
             &user,
-            HubExecuteMsg::WithdrawInDenom {
+            ExecuteMsg::WithdrawInDenom {
                 denom: HATOM.to_string(),
                 on_behalf_of: None,
             },
@@ -295,9 +289,9 @@ fn hatom_exit_refused_when_liquid_atom_is_short() {
 
     // The maximum goes through.
     suite
-        .hub(
+        .execute(
             &user,
-            HubExecuteMsg::WithdrawInDenom {
+            ExecuteMsg::WithdrawInDenom {
                 denom: HATOM.to_string(),
                 on_behalf_of: None,
             },
@@ -316,16 +310,16 @@ fn port_cap_applies_to_user_deposits_only() {
     let admin = suite.admin.clone();
 
     suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(10_000u128, HATOM)],
         )
         .unwrap();
     let err = suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(1u128, HATOM)],
         )
         .unwrap_err();
@@ -337,25 +331,25 @@ fn port_cap_applies_to_user_deposits_only() {
     // An operator move into the port is not capped (hATOM from a deployment: 10,000 ATOM out,
     // 5,000 hATOM = 6,250 ATOM back).
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::WithdrawForDeployment {
+            ExecuteMsg::WithdrawForDeployment {
                 amount: Uint128::new(10_000),
             },
             &[],
         )
         .unwrap();
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::DepositFromDeployment {},
+            ExecuteMsg::DepositFromDeployment {},
             &[Coin::new(5_000u128, HATOM)],
         )
         .unwrap();
     suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::DepositToAdapterInDenom {
+            ExecuteMsg::DepositToAdapterInDenom {
                 adapter_name: PORT_ADAPTER.to_string(),
                 denom: HATOM.to_string(),
                 amount: Uint128::new(5_000),
@@ -378,7 +372,7 @@ fn entry_fee_above_the_band() {
     // entering (s(x) = x / (100,000 + x)): 1,241.8 (checked numerically), charged 1,243 (each
     // part rounded up, against the entrant).
     let dry: DryRunDepositInDenomResponse = suite
-        .hub_query(HubQueryMsg::DryRunDepositInDenom {
+        .query(QueryMsg::DryRunDepositInDenom {
             denom: HATOM.to_string(),
             amount: Uint128::new(50_000),
         })
@@ -390,9 +384,9 @@ fn entry_fee_above_the_band() {
 
     let user = suite.user.clone();
     suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(50_000u128, HATOM)],
         )
         .unwrap();
@@ -422,7 +416,7 @@ fn hatom_in_the_vault_is_valued_at_the_port_rate() {
     suite.register_port(None);
     assert_eq!(suite.pool().total_pool_value.u128(), 110_000);
     let holdings: PortHoldingsResponse = suite
-        .hub_query(HubQueryMsg::PortHoldings {
+        .query(QueryMsg::PortHoldings {
             denom: HATOM.to_string(),
         })
         .unwrap();
@@ -442,9 +436,9 @@ fn deployment_paths_in_hatom_adjust_the_deployed_amount_by_value() {
 
     // The DAO's hATOM (8,000 = 10,000 ATOM) is counted in the deployed amount.
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::WithdrawForDeployment {
+            ExecuteMsg::WithdrawForDeployment {
                 amount: Uint128::new(10_000),
             },
             &[],
@@ -454,9 +448,9 @@ fn deployment_paths_in_hatom_adjust_the_deployed_amount_by_value() {
 
     // It comes back in hATOM: the deployed amount drops by its value, it lands in the vault.
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::DepositFromDeployment {},
+            ExecuteMsg::DepositFromDeployment {},
             &[Coin::new(8_000u128, HATOM)],
         )
         .unwrap();
@@ -467,9 +461,9 @@ fn deployment_paths_in_hatom_adjust_the_deployed_amount_by_value() {
 
     // Into the Tracked venue: deployed amount + 2,500.
     suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::DepositToAdapterInDenom {
+            ExecuteMsg::DepositToAdapterInDenom {
                 adapter_name: TRACKED_ADAPTER.to_string(),
                 denom: HATOM.to_string(),
                 amount: Uint128::new(2_000),
@@ -483,9 +477,9 @@ fn deployment_paths_in_hatom_adjust_the_deployed_amount_by_value() {
     // From the Tracked venue to the NotTracked port: tracking types differ, the value moves from
     // the deployed amount to the live valuation.
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::MoveAdapterFunds {
+            ExecuteMsg::MoveAdapterFunds {
                 from_adapter: TRACKED_ADAPTER.to_string(),
                 to_adapter: PORT_ADAPTER.to_string(),
                 coin: Coin::new(2_000u128, HATOM),
@@ -499,9 +493,9 @@ fn deployment_paths_in_hatom_adjust_the_deployed_amount_by_value() {
 
     // Out of the port and out for deployment again.
     suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::WithdrawFromAdapterInDenom {
+            ExecuteMsg::WithdrawFromAdapterInDenom {
                 adapter_name: PORT_ADAPTER.to_string(),
                 denom: HATOM.to_string(),
                 amount: Uint128::new(2_000),
@@ -510,9 +504,9 @@ fn deployment_paths_in_hatom_adjust_the_deployed_amount_by_value() {
         )
         .unwrap();
     suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::WithdrawForDeploymentInDenom {
+            ExecuteMsg::WithdrawForDeploymentInDenom {
                 denom: HATOM.to_string(),
                 amount: Uint128::new(100_000),
             },
@@ -530,9 +524,9 @@ fn unregistered_denoms_keep_the_same_tracking_rule() {
     let admin = suite.admin.clone();
     // No port: hATOM between a Tracked and a NotTracked adapter is refused, as today.
     let err = suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::MoveAdapterFunds {
+            ExecuteMsg::MoveAdapterFunds {
                 from_adapter: TRACKED_ADAPTER.to_string(),
                 to_adapter: PORT_ADAPTER.to_string(),
                 coin: Coin::new(1u128, HATOM),
@@ -545,9 +539,9 @@ fn unregistered_denoms_keep_the_same_tracking_rule() {
         ContractError::AdapterTrackingMismatch { .. }
     ));
     let err = suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::WithdrawForDeploymentInDenom {
+            ExecuteMsg::WithdrawForDeploymentInDenom {
                 denom: HATOM.to_string(),
                 amount: Uint128::new(1),
             },
@@ -573,9 +567,9 @@ fn a_failing_port_rate_fails_the_pool_info() {
 
     let user = suite.user.clone();
     assert!(suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Deposit { on_behalf_of: None },
+            ExecuteMsg::Deposit { on_behalf_of: None },
             &[Coin::new(1_000u128, ATOM)],
         )
         .is_err());
@@ -588,19 +582,19 @@ fn port_adapter_stays_manual_not_tracked_and_registered() {
     let admin = suite.admin.clone();
 
     for msg in [
-        BaseExecuteMsg::UnregisterAdapter {
+        ExecuteMsg::UnregisterAdapter {
             name: PORT_ADAPTER.to_string(),
         },
-        BaseExecuteMsg::SetAdapterAllocationMode {
+        ExecuteMsg::SetAdapterAllocationMode {
             name: PORT_ADAPTER.to_string(),
             allocation_mode: AllocationMode::Automated,
         },
-        BaseExecuteMsg::SetAdapterDeploymentTracking {
+        ExecuteMsg::SetAdapterDeploymentTracking {
             name: PORT_ADAPTER.to_string(),
             deployment_tracking: DeploymentTracking::Tracked,
         },
     ] {
-        let err = suite.base(&admin, msg, &[]).unwrap_err();
+        let err = suite.execute(&admin, msg, &[]).unwrap_err();
         assert!(matches!(
             contract_error(err),
             ContractError::AdapterUsedByPort { .. }
@@ -608,9 +602,9 @@ fn port_adapter_stays_manual_not_tracked_and_registered() {
     }
 
     let err = suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::SwapDepositDenom {
+            ExecuteMsg::SwapDepositDenom {
                 new_denom: "uother".to_string(),
             },
             &[],
@@ -623,9 +617,9 @@ fn port_adapter_stays_manual_not_tracked_and_registered() {
 
     // A Tracked adapter can't be a port.
     let err = suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::RegisterPort {
+            ExecuteMsg::RegisterPort {
                 denom: "uother".to_string(),
                 adapter: TRACKED_ADAPTER.to_string(),
                 max: Uint128::new(1),
@@ -649,9 +643,9 @@ fn port_adapter_stays_manual_not_tracked_and_registered() {
         )
         .unwrap();
     let err = suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::UnregisterPort {
+            ExecuteMsg::UnregisterPort {
                 denom: HATOM.to_string(),
             },
             &[],
@@ -668,9 +662,9 @@ fn port_registry_is_whitelisted() {
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     let user = suite.user.clone();
     let err = suite
-        .hub(
+        .execute(
             &user,
-            HubExecuteMsg::RegisterPort {
+            ExecuteMsg::RegisterPort {
                 denom: HATOM.to_string(),
                 adapter: PORT_ADAPTER.to_string(),
                 max: Uint128::new(1),
@@ -688,7 +682,7 @@ fn entry_is_enabled_only_with_an_allowed_depositor() {
     suite.register_port(None);
     let admin = suite.admin.clone();
     let lock = suite.lock.clone();
-    let update = |allowed: Option<&Addr>, entry_enabled: bool| HubExecuteMsg::UpdatePort {
+    let update = |allowed: Option<&Addr>, entry_enabled: bool| ExecuteMsg::UpdatePort {
         denom: HATOM.to_string(),
         max: Uint128::new(5_000_000),
         allowed_depositor: allowed.map(|a| a.to_string()),
@@ -696,24 +690,26 @@ fn entry_is_enabled_only_with_an_allowed_depositor() {
         exit_enabled: true,
     };
 
-    let err = suite.hub(&admin, update(None, true), &[]).unwrap_err();
+    let err = suite.execute(&admin, update(None, true), &[]).unwrap_err();
     assert!(matches!(
         contract_error(err),
         ContractError::PortEntryWithoutDepositor { denom } if denom == HATOM
     ));
 
     // Exits alone need no depositor.
-    suite.hub(&admin, update(None, false), &[]).unwrap();
-    suite.hub(&admin, update(Some(&lock), true), &[]).unwrap();
+    suite.execute(&admin, update(None, false), &[]).unwrap();
+    suite
+        .execute(&admin, update(Some(&lock), true), &[])
+        .unwrap();
 
     // Clearing the depositor while entry is enabled is refused too.
-    let err = suite.hub(&admin, update(None, true), &[]).unwrap_err();
+    let err = suite.execute(&admin, update(None, true), &[]).unwrap_err();
     assert!(matches!(
         contract_error(err),
         ContractError::PortEntryWithoutDepositor { .. }
     ));
-    let port: crate::msg::PortInfo = suite
-        .hub_query(HubQueryMsg::Port {
+    let port: interface::inflow_vault::PortInfo = suite
+        .query(QueryMsg::Port {
             denom: HATOM.to_string(),
         })
         .unwrap();
@@ -763,7 +759,7 @@ fn vault_config_is_unchanged() {
     let config: VaultConfig = suite
         .app
         .wrap()
-        .query_wasm_smart::<VaultConfigResponse>(&suite.vault, &BaseQueryMsg::Config {})
+        .query_wasm_smart::<VaultConfigResponse>(&suite.vault, &QueryMsg::Config {})
         .unwrap()
         .config;
     assert_eq!(config.deposit_denom, ATOM);
@@ -805,9 +801,9 @@ impl Suite {
                 None,
             )
             .unwrap();
-        self.base(
+        self.execute(
             &admin,
-            BaseExecuteMsg::RegisterAdapter {
+            ExecuteMsg::RegisterAdapter {
                 name: RESERVE_ADAPTER.to_string(),
                 address: address.to_string(),
                 description: None,
@@ -822,9 +818,9 @@ impl Suite {
 
     fn set_reserve(&mut self, name: &str) -> AnyResult<AppResponse> {
         let admin = self.admin.clone();
-        self.hub(
+        self.execute(
             &admin,
-            HubExecuteMsg::SetReserveAdapter {
+            ExecuteMsg::SetReserveAdapter {
                 adapter_name: name.to_string(),
             },
             &[],
@@ -834,12 +830,12 @@ impl Suite {
     fn move_reserve(
         &mut self,
         sender: &Addr,
-        direction: crate::msg::ReserveMoveDirection,
+        direction: interface::inflow_vault::ReserveMoveDirection,
         amount: u128,
     ) -> AnyResult<AppResponse> {
-        self.hub(
+        self.execute(
             sender,
-            HubExecuteMsg::MoveReserve {
+            ExecuteMsg::MoveReserve {
                 direction,
                 amount: Uint128::new(amount),
             },
@@ -865,9 +861,9 @@ fn reserve_today_keeps_working_until_set() {
     let reserve = suite.add_reserve_candidate();
     let admin = suite.admin.clone();
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::DepositToAdapter {
+            ExecuteMsg::DepositToAdapter {
                 adapter_name: RESERVE_ADAPTER.to_string(),
                 amount: Uint128::new(1_000),
             },
@@ -876,8 +872,8 @@ fn reserve_today_keeps_working_until_set() {
         .unwrap();
     assert_eq!(suite.balance(&reserve, ATOM), 1_000);
     assert_eq!(suite.deployed_amount(), 1_000);
-    let res: crate::msg::ReserveAdapterResponse =
-        suite.hub_query(HubQueryMsg::ReserveAdapter {}).unwrap();
+    let res: interface::inflow_vault::ReserveAdapterResponse =
+        suite.query(QueryMsg::ReserveAdapter {}).unwrap();
     assert_eq!(res.adapter_name, None);
 }
 
@@ -913,9 +909,9 @@ fn reserve_is_excluded_from_the_pool_value() {
         )
         .unwrap();
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::RegisterAdapter {
+            ExecuteMsg::RegisterAdapter {
                 name: "spare".to_string(),
                 address: spare.to_string(),
                 description: None,
@@ -934,9 +930,9 @@ fn reserve_is_excluded_from_the_pool_value() {
         )
         .unwrap();
     suite
-        .hub(
+        .execute(
             &admin,
-            HubExecuteMsg::DepositToAdapterInDenom {
+            ExecuteMsg::DepositToAdapterInDenom {
                 adapter_name: "spare".to_string(),
                 denom: HATOM.to_string(),
                 amount: Uint128::new(5_000),
@@ -951,7 +947,7 @@ fn reserve_is_excluded_from_the_pool_value() {
 
     let admin = suite.admin.clone();
     suite
-        .hub(&admin, HubExecuteMsg::ClearReserveAdapter {}, &[])
+        .execute(&admin, ExecuteMsg::ClearReserveAdapter {}, &[])
         .unwrap();
     assert_eq!(suite.pool().total_pool_value.u128(), 105_000);
 }
@@ -966,40 +962,40 @@ fn reserve_adapter_refuses_generic_fund_moves() {
     let admin = suite.admin.clone();
 
     let mut msgs = vec![
-        ExecuteMsg::Base(BaseExecuteMsg::DepositToAdapter {
+        ExecuteMsg::DepositToAdapter {
             adapter_name: RESERVE_ADAPTER.to_string(),
             amount: Uint128::new(10),
-        }),
-        ExecuteMsg::Base(BaseExecuteMsg::WithdrawFromAdapter {
+        },
+        ExecuteMsg::WithdrawFromAdapter {
             adapter_name: RESERVE_ADAPTER.to_string(),
             amount: Uint128::new(10),
-        }),
-        ExecuteMsg::Hub(HubExecuteMsg::DepositToAdapterInDenom {
-            adapter_name: RESERVE_ADAPTER.to_string(),
-            denom: HATOM.to_string(),
-            amount: Uint128::new(10),
-        }),
-        ExecuteMsg::Hub(HubExecuteMsg::WithdrawFromAdapterInDenom {
+        },
+        ExecuteMsg::DepositToAdapterInDenom {
             adapter_name: RESERVE_ADAPTER.to_string(),
             denom: HATOM.to_string(),
             amount: Uint128::new(10),
-        }),
-        ExecuteMsg::Base(BaseExecuteMsg::UnregisterAdapter {
+        },
+        ExecuteMsg::WithdrawFromAdapterInDenom {
+            adapter_name: RESERVE_ADAPTER.to_string(),
+            denom: HATOM.to_string(),
+            amount: Uint128::new(10),
+        },
+        ExecuteMsg::UnregisterAdapter {
             name: RESERVE_ADAPTER.to_string(),
-        }),
+        },
     ];
     // MoveAdapterFunds: the deposit denom, a port denom and another denom, reserve on either side.
     for denom in [ATOM, HATOM, "uother"] {
-        msgs.push(ExecuteMsg::Base(BaseExecuteMsg::MoveAdapterFunds {
+        msgs.push(ExecuteMsg::MoveAdapterFunds {
             from_adapter: RESERVE_ADAPTER.to_string(),
             to_adapter: TRACKED_ADAPTER.to_string(),
             coin: Coin::new(10u128, denom),
-        }));
-        msgs.push(ExecuteMsg::Base(BaseExecuteMsg::MoveAdapterFunds {
+        });
+        msgs.push(ExecuteMsg::MoveAdapterFunds {
             from_adapter: TRACKED_ADAPTER.to_string(),
             to_adapter: RESERVE_ADAPTER.to_string(),
             coin: Coin::new(10u128, denom),
-        }));
+        });
     }
     for msg in msgs {
         let err = suite
@@ -1017,9 +1013,9 @@ fn reserve_adapter_refuses_generic_fund_moves() {
 
     // The same move on another adapter still works, so the refusal is specific.
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::DepositToAdapter {
+            ExecuteMsg::DepositToAdapter {
                 adapter_name: TRACKED_ADAPTER.to_string(),
                 amount: Uint128::new(10),
             },
@@ -1043,9 +1039,9 @@ fn reserve_must_be_manual_and_not_a_port() {
 
     // Automated adapters can't be the reserve.
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::SetAdapterAllocationMode {
+            ExecuteMsg::SetAdapterAllocationMode {
                 name: TRACKED_ADAPTER.to_string(),
                 allocation_mode: AllocationMode::Automated,
             },
@@ -1060,9 +1056,9 @@ fn reserve_must_be_manual_and_not_a_port() {
     // The reserve can't become Automated.
     suite.set_reserve(RESERVE_ADAPTER).unwrap();
     let err = suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::SetAdapterAllocationMode {
+            ExecuteMsg::SetAdapterAllocationMode {
                 name: RESERVE_ADAPTER.to_string(),
                 allocation_mode: AllocationMode::Automated,
             },
@@ -1084,9 +1080,9 @@ fn reserve_must_be_manual_and_not_a_port() {
     // Only the whitelist sets it.
     let user = suite.user.clone();
     let err = suite
-        .hub(
+        .execute(
             &user,
-            HubExecuteMsg::SetReserveAdapter {
+            ExecuteMsg::SetReserveAdapter {
                 adapter_name: RESERVE_ADAPTER.to_string(),
             },
             &[],
@@ -1096,12 +1092,12 @@ fn reserve_must_be_manual_and_not_a_port() {
 
     // Clearing gives the generic paths back.
     suite
-        .hub(&admin, HubExecuteMsg::ClearReserveAdapter {}, &[])
+        .execute(&admin, ExecuteMsg::ClearReserveAdapter {}, &[])
         .unwrap();
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::DepositToAdapter {
+            ExecuteMsg::DepositToAdapter {
                 adapter_name: RESERVE_ADAPTER.to_string(),
                 amount: Uint128::new(10),
             },
@@ -1111,7 +1107,7 @@ fn reserve_must_be_manual_and_not_a_port() {
     assert!(matches!(
         contract_error(
             suite
-                .hub(&admin, HubExecuteMsg::ClearReserveAdapter {}, &[])
+                .execute(&admin, ExecuteMsg::ClearReserveAdapter {}, &[])
                 .unwrap_err()
         ),
         ContractError::NoReserveAdapter
@@ -1135,17 +1131,17 @@ fn a_second_reserve_is_refused_until_the_first_is_cleared() {
             other => panic!("unexpected {other:?}"),
         }
     }
-    let res: crate::msg::ReserveAdapterResponse =
-        suite.hub_query(HubQueryMsg::ReserveAdapter {}).unwrap();
+    let res: interface::inflow_vault::ReserveAdapterResponse =
+        suite.query(QueryMsg::ReserveAdapter {}).unwrap();
     assert_eq!(res.adapter_name.as_deref(), Some(RESERVE_ADAPTER));
 
     // Clear, then set another one: accepted.
     suite
-        .hub(&admin, HubExecuteMsg::ClearReserveAdapter {}, &[])
+        .execute(&admin, ExecuteMsg::ClearReserveAdapter {}, &[])
         .unwrap();
     suite.set_reserve(TRACKED_ADAPTER).unwrap();
-    let res: crate::msg::ReserveAdapterResponse =
-        suite.hub_query(HubQueryMsg::ReserveAdapter {}).unwrap();
+    let res: interface::inflow_vault::ReserveAdapterResponse =
+        suite.query(QueryMsg::ReserveAdapter {}).unwrap();
     assert_eq!(res.adapter_name.as_deref(), Some(TRACKED_ADAPTER));
 }
 
@@ -1157,7 +1153,11 @@ fn move_reserve_only_by_the_control_center() {
     suite.set_reserve(RESERVE_ADAPTER).unwrap();
     for sender in [suite.admin.clone(), suite.user.clone()] {
         let err = suite
-            .move_reserve(&sender, crate::msg::ReserveMoveDirection::ToReserve, 10)
+            .move_reserve(
+                &sender,
+                interface::inflow_vault::ReserveMoveDirection::ToReserve,
+                10,
+            )
             .unwrap_err();
         assert!(matches!(contract_error(err), ContractError::Unauthorized));
     }
@@ -1165,7 +1165,7 @@ fn move_reserve_only_by_the_control_center() {
 
 #[test]
 fn move_reserve_shrinks_to_what_is_available_and_never_touches_the_deployed_amount() {
-    use crate::msg::ReserveMoveDirection::{FromReserve, ToReserve};
+    use interface::inflow_vault::ReserveMoveDirection::{FromReserve, ToReserve};
 
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     suite.deposit_atom(1_000);
@@ -1179,25 +1179,25 @@ fn move_reserve_shrinks_to_what_is_available_and_never_touches_the_deployed_amou
     // A queued withdrawal of 970 reserves that much of the vault's balance: deploy 900 first
     // so the 970 can't be paid at once, then return the 900.
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::WithdrawForDeployment {
+            ExecuteMsg::WithdrawForDeployment {
                 amount: Uint128::new(900),
             },
             &[],
         )
         .unwrap();
     suite
-        .base(
+        .execute(
             &user,
-            BaseExecuteMsg::Withdraw { on_behalf_of: None },
+            ExecuteMsg::Withdraw { on_behalf_of: None },
             &[Coin::new(970u128, shares.as_str())],
         )
         .unwrap();
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::DepositFromDeployment {},
+            ExecuteMsg::DepositFromDeployment {},
             &[Coin::new(900u128, ATOM)],
         )
         .unwrap();
@@ -1205,7 +1205,7 @@ fn move_reserve_shrinks_to_what_is_available_and_never_touches_the_deployed_amou
     let deployed = suite.deployed_amount();
 
     // Works while paused, moves only 30, no deployed amount update.
-    suite.base(&admin, BaseExecuteMsg::Pause {}, &[]).unwrap();
+    suite.execute(&admin, ExecuteMsg::Pause {}, &[]).unwrap();
     let res = suite.move_reserve(&cc, ToReserve, 1_000).unwrap();
     assert_eq!(event_attr(&res, "amount_moved"), "30");
     assert_eq!(suite.balance(&reserve, ATOM), 30);
@@ -1228,7 +1228,11 @@ fn move_reserve_without_a_reserve_adapter_errors() {
     suite.deposit_atom(1_000);
     let cc = suite.control_center.clone();
     let err = suite
-        .move_reserve(&cc, crate::msg::ReserveMoveDirection::ToReserve, 10)
+        .move_reserve(
+            &cc,
+            interface::inflow_vault::ReserveMoveDirection::ToReserve,
+            10,
+        )
         .unwrap_err();
     assert!(matches!(
         contract_error(err),
@@ -1271,18 +1275,18 @@ fn migration_from_the_deployed_version_adds_no_port_and_no_reserve() {
     let version = cw2::query_contract_info(&suite.app.wrap(), vault.to_string()).unwrap();
     assert_eq!(version.version, crate::contract::CONTRACT_VERSION);
 
-    let ports: crate::msg::PortsResponse = suite.hub_query(HubQueryMsg::Ports {}).unwrap();
+    let ports: interface::inflow_vault::PortsResponse = suite.query(QueryMsg::Ports {}).unwrap();
     assert!(ports.ports.is_empty());
-    let reserve_res: crate::msg::ReserveAdapterResponse =
-        suite.hub_query(HubQueryMsg::ReserveAdapter {}).unwrap();
+    let reserve_res: interface::inflow_vault::ReserveAdapterResponse =
+        suite.query(QueryMsg::ReserveAdapter {}).unwrap();
     assert_eq!(reserve_res.adapter_name, None);
 
     // Today's flows: deposit, instant withdraw, the reserve adapter's DepositToAdapter.
     suite.deposit_atom(1_000);
     suite
-        .base(
+        .execute(
             &admin,
-            BaseExecuteMsg::DepositToAdapter {
+            ExecuteMsg::DepositToAdapter {
                 adapter_name: RESERVE_ADAPTER.to_string(),
                 amount: Uint128::new(500),
             },
@@ -1312,25 +1316,25 @@ fn shared_messages_keep_their_json_and_hub_messages_parse() {
 
     assert_eq!(
         parse(r#"{"withdraw":{"on_behalf_of":null}}"#),
-        ExecuteMsg::Base(BaseExecuteMsg::Withdraw { on_behalf_of: None })
+        ExecuteMsg::Withdraw { on_behalf_of: None }
     );
     assert_eq!(
         parse(r#"{"deposit":{}}"#),
-        ExecuteMsg::Base(BaseExecuteMsg::Deposit { on_behalf_of: None })
+        ExecuteMsg::Deposit { on_behalf_of: None }
     );
     assert_eq!(
         parse(r#"{"withdraw_in_denom":{"denom":"uhatom"}}"#),
-        ExecuteMsg::Hub(HubExecuteMsg::WithdrawInDenom {
+        ExecuteMsg::WithdrawInDenom {
             denom: "uhatom".to_string(),
             on_behalf_of: None
-        })
+        }
     );
     assert_eq!(
         parse(r#"{"move_reserve":{"direction":"to_reserve","amount":"5"}}"#),
-        ExecuteMsg::Hub(HubExecuteMsg::MoveReserve {
-            direction: crate::msg::ReserveMoveDirection::ToReserve,
+        ExecuteMsg::MoveReserve {
+            direction: interface::inflow_vault::ReserveMoveDirection::ToReserve,
             amount: Uint128::new(5)
-        })
+        }
     );
     // The shared messages ignore unknown fields inside a variant (`deny_unknown_fields` on the
     // enum doesn't reach variant fields): today's behavior, unchanged. This is why the exit in a
@@ -1338,23 +1342,20 @@ fn shared_messages_keep_their_json_and_hub_messages_parse() {
     // `withdraw_in_denom` fails on a vault that doesn't know it.
     assert_eq!(
         parse(r#"{"withdraw":{"denom":"uhatom"}}"#),
-        ExecuteMsg::Base(BaseExecuteMsg::Withdraw { on_behalf_of: None })
+        ExecuteMsg::Withdraw { on_behalf_of: None }
     );
     // Serialization is the inner message's, without a wrapper.
     assert_eq!(
-        cosmwasm_std::to_json_string(&ExecuteMsg::Base(BaseExecuteMsg::Pause {})).unwrap(),
+        cosmwasm_std::to_json_string(&ExecuteMsg::Pause {}).unwrap(),
         r#"{"pause":{}}"#
     );
 
     let query = |json: &str| cosmwasm_std::from_json::<QueryMsg>(json.as_bytes()).unwrap();
-    assert_eq!(
-        query(r#"{"pool_info":{}}"#),
-        QueryMsg::Base(BaseQueryMsg::PoolInfo {})
-    );
+    assert_eq!(query(r#"{"pool_info":{}}"#), QueryMsg::PoolInfo {});
     assert_eq!(
         query(r#"{"max_withdraw_in_denom":{"denom":"uhatom"}}"#),
-        QueryMsg::Hub(HubQueryMsg::MaxWithdrawInDenom {
+        QueryMsg::MaxWithdrawInDenom {
             denom: "uhatom".to_string()
-        })
+        }
     );
 }

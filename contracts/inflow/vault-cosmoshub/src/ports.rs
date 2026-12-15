@@ -7,8 +7,8 @@
 //! deposit denom itself.
 
 use cosmwasm_std::{
-    to_json_binary, Addr, Binary, Coin, CosmosMsg, Decimal, Deps, DepsMut, Env, MessageInfo, Order,
-    Response, StdError, StdResult, Storage, Uint128, WasmMsg,
+    Addr, Coin, CosmosMsg, Decimal, Deps, DepsMut, Env, MessageInfo, Order, Response, StdError,
+    StdResult, Storage, Uint128, WasmMsg,
 };
 use interface::{
     inflow_adapter::{
@@ -20,7 +20,11 @@ use interface::{
         serialize_port_interface_msg, MaxExitResponse, PortInterfaceMsg, PortInterfaceQuery,
         PortInterfaceQueryMsg, PortRateResponse, QuoteEntryResponse, QuoteExitResponse,
     },
-    inflow_vault::{AdapterInfo, AllocationMode, Config, DeploymentTracking},
+    inflow_vault::{
+        AdapterInfo, AllocationMode, Config, DeploymentTracking, DryRunDepositInDenomResponse,
+        DryRunWithdrawInDenomResponse, MaxWithdrawInDenomResponse, PortHoldingsResponse, PortInfo,
+        PortsResponse,
+    },
 };
 use token_bindings::{TokenFactoryMsg, TokenFactoryQuery};
 
@@ -28,112 +32,41 @@ use crate::{
     contract::{
         build_update_deployed_amount_msg, calculate_number_of_shares_to_mint,
         convert_base_token_into_deposit_token, convert_deposit_token_into_base_token,
-        deposit_to_adapter, get_balance_available_for_pending_withdrawals,
-        get_control_center_pool_info, get_deposit_cap, query_shares_equivalent_value,
-        validate_address_is_whitelisted, verify_not_paused, withdraw_from_adapter,
+        get_balance_available_for_pending_withdrawals, get_control_center_pool_info,
+        get_deposit_cap, query_shares_equivalent_value, validate_address_is_whitelisted,
+        verify_not_paused,
     },
     error::{new_generic_error, ContractError},
-    msg::{
-        DryRunDepositInDenomResponse, DryRunWithdrawInDenomResponse, HubExecuteMsg, HubQueryMsg,
-        MaxWithdrawInDenomResponse, PortHoldingsResponse, PortInfo, PortsResponse,
-    },
-    state::{load_config, load_withdrawal_queue_info, ADAPTERS, PORTS},
+    state::{load_withdrawal_queue_info, ADAPTERS, PORTS},
 };
 
-// ========== DISPATCH ==========
+// ========== QUERIES ==========
 
-pub fn execute_hub(
-    deps: DepsMut<TokenFactoryQuery>,
-    env: Env,
-    info: MessageInfo,
-    msg: HubExecuteMsg,
-) -> Result<Response<TokenFactoryMsg>, ContractError> {
-    let config = load_config(deps.storage)?;
-    match msg {
-        HubExecuteMsg::RegisterPort {
-            denom,
-            adapter,
-            max,
-            allowed_depositor,
-        } => register_port(deps, info, &config, denom, adapter, max, allowed_depositor),
-        HubExecuteMsg::UpdatePort {
-            denom,
-            max,
-            allowed_depositor,
-            entry_enabled,
-            exit_enabled,
-        } => update_port(
-            deps,
-            info,
-            denom,
-            max,
-            allowed_depositor,
-            entry_enabled,
-            exit_enabled,
-        ),
-        HubExecuteMsg::UnregisterPort { denom } => unregister_port(deps, env, info, denom),
-        HubExecuteMsg::WithdrawInDenom {
-            denom,
-            on_behalf_of,
-        } => withdraw_in_denom(deps, env, info, &config, denom, on_behalf_of),
-        HubExecuteMsg::WithdrawForDeploymentInDenom { denom, amount } => {
-            withdraw_for_deployment_in_denom(deps, env, info, &config, denom, amount)
-        }
-        HubExecuteMsg::DepositToAdapterInDenom {
-            adapter_name,
-            denom,
-            amount,
-        } => deposit_to_adapter(deps, env, info, &config, adapter_name, denom, amount, false),
-        HubExecuteMsg::WithdrawFromAdapterInDenom {
-            adapter_name,
-            denom,
-            amount,
-        } => withdraw_from_adapter(deps, info, &config, adapter_name, denom, amount),
-        HubExecuteMsg::SetReserveAdapter { adapter_name } => {
-            crate::reserve::set_reserve_adapter(deps, info, adapter_name)
-        }
-        HubExecuteMsg::ClearReserveAdapter {} => crate::reserve::clear_reserve_adapter(deps, info),
-        HubExecuteMsg::MoveReserve { direction, amount } => {
-            crate::reserve::move_reserve(deps, env, info, &config, direction, amount)
-        }
-    }
+pub(crate) fn query_ports(deps: &Deps<TokenFactoryQuery>) -> StdResult<PortsResponse> {
+    Ok(PortsResponse {
+        ports: PORTS
+            .range(deps.storage, None, None, Order::Ascending)
+            .map(|entry| entry.map(|(_, port)| port))
+            .collect::<StdResult<Vec<_>>>()?,
+    })
 }
 
-pub fn query_hub(deps: Deps<TokenFactoryQuery>, env: Env, msg: HubQueryMsg) -> StdResult<Binary> {
-    let config = load_config(deps.storage)?;
-    match msg {
-        HubQueryMsg::Ports {} => to_json_binary(&PortsResponse {
-            ports: PORTS
-                .range(deps.storage, None, None, Order::Ascending)
-                .map(|entry| entry.map(|(_, port)| port))
-                .collect::<StdResult<Vec<_>>>()?,
-        }),
-        HubQueryMsg::Port { denom } => to_json_binary(&load_port(deps.storage, &denom)?),
-        HubQueryMsg::PortHoldings { denom } => {
-            let port = load_port(deps.storage, &denom)?;
-            let holdings = holdings(&deps, &env, &port)?;
-            let rate = port_rate(&deps, &config, &port)?;
-            to_json_binary(&PortHoldingsResponse {
-                rate,
-                in_vault: holdings.in_vault,
-                in_adapters: holdings.in_adapters,
-                in_port: holdings.in_port,
-                value: holdings.total()?.mul_floor(rate),
-            })
-        }
-        HubQueryMsg::DryRunDepositInDenom { denom, amount } => to_json_binary(
-            &dry_run_deposit_in_denom(&deps, &env, &config, denom, amount)?,
-        ),
-        HubQueryMsg::DryRunWithdrawInDenom { denom, shares } => to_json_binary(
-            &dry_run_withdraw_in_denom(&deps, &env, &config, denom, shares)?,
-        ),
-        HubQueryMsg::MaxWithdrawInDenom { denom } => {
-            to_json_binary(&max_withdraw_in_denom(&deps, &env, &config, denom)?)
-        }
-        HubQueryMsg::ReserveAdapter {} => {
-            to_json_binary(&crate::reserve::query_reserve_adapter(deps.storage)?)
-        }
-    }
+pub(crate) fn query_port_holdings(
+    deps: &Deps<TokenFactoryQuery>,
+    env: &Env,
+    config: &Config,
+    denom: String,
+) -> StdResult<PortHoldingsResponse> {
+    let port = load_port(deps.storage, &denom)?;
+    let holdings = holdings(deps, env, &port)?;
+    let rate = port_rate(deps, config, &port)?;
+    Ok(PortHoldingsResponse {
+        rate,
+        in_vault: holdings.in_vault,
+        in_adapters: holdings.in_adapters,
+        in_port: holdings.in_port,
+        value: holdings.total()?.mul_floor(rate),
+    })
 }
 
 // ========== VALUED DENOMS ==========
@@ -369,7 +302,7 @@ pub(crate) fn ensure_not_port_adapter(
 
 // ========== REGISTRY ==========
 
-fn register_port(
+pub(crate) fn register_port(
     deps: DepsMut<TokenFactoryQuery>,
     info: MessageInfo,
     config: &Config,
@@ -447,7 +380,7 @@ fn register_port(
     ))
 }
 
-fn update_port(
+pub(crate) fn update_port(
     deps: DepsMut<TokenFactoryQuery>,
     info: MessageInfo,
     denom: String,
@@ -479,7 +412,7 @@ fn update_port(
     ))
 }
 
-fn unregister_port(
+pub(crate) fn unregister_port(
     deps: DepsMut<TokenFactoryQuery>,
     env: Env,
     info: MessageInfo,
@@ -655,7 +588,7 @@ pub(crate) fn deposit_in_denom(
         .add_attribute("vault_shares_minted", entry.shares))
 }
 
-fn dry_run_deposit_in_denom(
+pub(crate) fn dry_run_deposit_in_denom(
     deps: &Deps<TokenFactoryQuery>,
     env: &Env,
     config: &Config,
@@ -723,7 +656,7 @@ fn base_available(
     )
 }
 
-fn withdraw_in_denom(
+pub(crate) fn withdraw_in_denom(
     deps: DepsMut<TokenFactoryQuery>,
     env: Env,
     info: MessageInfo,
@@ -795,7 +728,7 @@ fn withdraw_in_denom(
         .add_attribute("base_sent_to_port", quote.base_needed))
 }
 
-fn dry_run_withdraw_in_denom(
+pub(crate) fn dry_run_withdraw_in_denom(
     deps: &Deps<TokenFactoryQuery>,
     env: &Env,
     config: &Config,
@@ -814,7 +747,7 @@ fn dry_run_withdraw_in_denom(
     })
 }
 
-fn max_withdraw_in_denom(
+pub(crate) fn max_withdraw_in_denom(
     deps: &Deps<TokenFactoryQuery>,
     env: &Env,
     config: &Config,
@@ -852,7 +785,7 @@ fn max_withdraw_in_denom(
 
 // ========== DEPLOYMENT ==========
 
-fn withdraw_for_deployment_in_denom(
+pub(crate) fn withdraw_for_deployment_in_denom(
     deps: DepsMut<TokenFactoryQuery>,
     env: Env,
     info: MessageInfo,
