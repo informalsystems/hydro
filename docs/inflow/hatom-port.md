@@ -126,6 +126,8 @@ depositor, the vault), `standard_action` / `standard_query` with hATOM-only depo
   `(held + x) / (pool + x)`): exact on the free and capped parts, composite Simpson's rule on the ramp, rounded up.
   Splitting an entry pays the same up to rounding. (A first version averaged over the share range; that undercharged
   one large entry by about 10% against the same entry split, so it was replaced.) Exit fee: see D2.
+  The admins change it with `custom_action: { update_fee_curve: { fee_curve } }`; it is read back in
+  `standard_query: { config: {} }`.
 - **Release:** pays from the hATOM it holds; for the shortfall it calls `MintFromNative { recipient: self, min_out:
   shortfall }` with the ATOM attached, then sends `amount` to the recipient. Any surplus from the mint stays in the
   port (counted in the vault's value). `QuoteExit` sizes `base_needed` with hATOM's `SimulateMintNative`, so the

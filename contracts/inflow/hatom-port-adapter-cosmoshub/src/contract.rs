@@ -23,7 +23,7 @@ use crate::fee::FeeCurve;
 use crate::msg::{
     AdapterInterfaceMsg, AdapterInterfaceQueryMsg, AdminsResponse, AllPositionsResponse,
     AvailableAmountResponse, ConfigResponse, DepositorPositionResponse, DepositorPositionsResponse,
-    ExecuteMsg, InstantiateMsg, MaxExitResponse, MigrateMsg, PortInterfaceMsg,
+    ExecuteMsg, HatomPortAdapterMsg, InstantiateMsg, MaxExitResponse, MigrateMsg, PortInterfaceMsg,
     PortInterfaceQueryMsg, PortRateResponse, QueryMsg, QuoteEntryResponse, QuoteExitResponse,
     RegisteredDepositorInfo, RegisteredDepositorsResponse, TimeEstimateResponse,
 };
@@ -114,7 +114,18 @@ pub fn execute(
         ExecuteMsg::PortAction(PortInterfaceMsg::Release { amount, recipient }) => {
             execute_release(deps, env, info, &config, amount, recipient)
         }
-        ExecuteMsg::UpdateFeeCurve { fee_curve } => {
+        ExecuteMsg::CustomAction(custom) => dispatch_execute_custom(deps, info, config, custom),
+    }
+}
+
+fn dispatch_execute_custom(
+    deps: DepsMut,
+    info: MessageInfo,
+    config: Config,
+    msg: HatomPortAdapterMsg,
+) -> Result<Response, ContractError> {
+    match msg {
+        HatomPortAdapterMsg::UpdateFeeCurve { fee_curve } => {
             execute_update_fee_curve(deps, info, config, fee_curve)
         }
     }

@@ -28,10 +28,13 @@ pub struct InstantiateMsg {
 pub enum ExecuteMsg {
     StandardAction(AdapterInterfaceMsg),
     PortAction(PortInterfaceMsg),
+    CustomAction(HatomPortAdapterMsg),
+}
+
+#[cw_serde]
+pub enum HatomPortAdapterMsg {
     /// Admin only.
-    UpdateFeeCurve {
-        fee_curve: FeeCurve,
-    },
+    UpdateFeeCurve { fee_curve: FeeCurve },
 }
 
 #[cw_serde]

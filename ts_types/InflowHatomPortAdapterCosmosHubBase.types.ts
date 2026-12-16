@@ -22,9 +22,7 @@ export type ExecuteMsg = {
 } | {
   port_action: PortInterfaceMsg;
 } | {
-  update_fee_curve: {
-    fee_curve: FeeCurve;
-  };
+  custom_action: HatomPortAdapterMsg;
 };
 export type AdapterInterfaceMsg = {
   deposit: {};
@@ -61,6 +59,11 @@ export type PortInterfaceMsg = {
   release: {
     amount: Uint128;
     recipient: string;
+  };
+};
+export type HatomPortAdapterMsg = {
+  update_fee_curve: {
+    fee_curve: FeeCurve;
   };
 };
 export interface Coin {

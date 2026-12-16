@@ -6,7 +6,7 @@
 
 import { CosmWasmClient, SigningCosmWasmClient, ExecuteResult } from "@cosmjs/cosmwasm-stargate";
 import { StdFee } from "@cosmjs/amino";
-import { Decimal, InstantiateMsg, FeeCurve, ExecuteMsg, AdapterInterfaceMsg, Uint128, Binary, PortInterfaceMsg, Coin, QueryMsg, AdapterInterfaceQueryMsg, PortInterfaceQueryMsg, MigrateMsg } from "./InflowHatomPortAdapterCosmosHubBase.types";
+import { Decimal, InstantiateMsg, FeeCurve, ExecuteMsg, AdapterInterfaceMsg, Uint128, Binary, PortInterfaceMsg, HatomPortAdapterMsg, Coin, QueryMsg, AdapterInterfaceQueryMsg, PortInterfaceQueryMsg, MigrateMsg } from "./InflowHatomPortAdapterCosmosHubBase.types";
 export interface InflowHatomPortAdapterCosmosHubBaseReadOnlyInterface {
   contractAddress: string;
   standardQuery: (adapterInterfaceQueryMsg: AdapterInterfaceQueryMsg) => Promise<Binary>;
@@ -37,11 +37,7 @@ export interface InflowHatomPortAdapterCosmosHubBaseInterface extends InflowHato
   sender: string;
   standardAction: (adapterInterfaceMsg: AdapterInterfaceMsg, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
   portAction: (portInterfaceMsg: PortInterfaceMsg, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
-  updateFeeCurve: ({
-    feeCurve
-  }: {
-    feeCurve: FeeCurve;
-  }, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
+  customAction: (hatomPortAdapterMsg: HatomPortAdapterMsg, fee?: number | StdFee | "auto", memo?: string, _funds?: Coin[]) => Promise<ExecuteResult>;
 }
 export class InflowHatomPortAdapterCosmosHubBaseClient extends InflowHatomPortAdapterCosmosHubBaseQueryClient implements InflowHatomPortAdapterCosmosHubBaseInterface {
   client: SigningCosmWasmClient;
@@ -54,7 +50,7 @@ export class InflowHatomPortAdapterCosmosHubBaseClient extends InflowHatomPortAd
     this.contractAddress = contractAddress;
     this.standardAction = this.standardAction.bind(this);
     this.portAction = this.portAction.bind(this);
-    this.updateFeeCurve = this.updateFeeCurve.bind(this);
+    this.customAction = this.customAction.bind(this);
   }
   standardAction = async (adapterInterfaceMsg: AdapterInterfaceMsg, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
     return await this.client.execute(this.sender, this.contractAddress, {
@@ -66,15 +62,9 @@ export class InflowHatomPortAdapterCosmosHubBaseClient extends InflowHatomPortAd
       port_action: portInterfaceMsg
     }, fee, memo, _funds);
   };
-  updateFeeCurve = async ({
-    feeCurve
-  }: {
-    feeCurve: FeeCurve;
-  }, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
+  customAction = async (hatomPortAdapterMsg: HatomPortAdapterMsg, fee: number | StdFee | "auto" = "auto", memo?: string, _funds?: Coin[]): Promise<ExecuteResult> => {
     return await this.client.execute(this.sender, this.contractAddress, {
-      update_fee_curve: {
-        fee_curve: feeCurve
-      }
+      custom_action: hatomPortAdapterMsg
     }, fee, memo, _funds);
   };
 }

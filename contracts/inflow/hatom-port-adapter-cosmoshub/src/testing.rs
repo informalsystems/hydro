@@ -14,8 +14,9 @@ use crate::{
     fee::FeeCurve,
     msg::{
         AdapterInterfaceMsg, AdapterInterfaceQueryMsg, AvailableAmountResponse,
-        DepositorPositionResponse, ExecuteMsg, InstantiateMsg, MaxExitResponse, PortInterfaceMsg,
-        PortInterfaceQueryMsg, PortRateResponse, QueryMsg, QuoteEntryResponse, QuoteExitResponse,
+        DepositorPositionResponse, ExecuteMsg, HatomPortAdapterMsg, InstantiateMsg,
+        MaxExitResponse, PortInterfaceMsg, PortInterfaceQueryMsg, PortRateResponse, QueryMsg,
+        QuoteEntryResponse, QuoteExitResponse,
     },
 };
 
@@ -452,9 +453,9 @@ fn fee_curve_updates_are_admin_only() {
         ctx.deps.as_mut(),
         mock_env(),
         message_info(&vault, &[]),
-        ExecuteMsg::UpdateFeeCurve {
+        ExecuteMsg::CustomAction(HatomPortAdapterMsg::UpdateFeeCurve {
             fee_curve: new_curve.clone(),
-        },
+        }),
     )
     .unwrap_err();
     assert!(matches!(err, ContractError::UnauthorizedAdmin {}));
@@ -463,9 +464,9 @@ fn fee_curve_updates_are_admin_only() {
         ctx.deps.as_mut(),
         mock_env(),
         message_info(&admin, &[]),
-        ExecuteMsg::UpdateFeeCurve {
+        ExecuteMsg::CustomAction(HatomPortAdapterMsg::UpdateFeeCurve {
             fee_curve: new_curve.clone(),
-        },
+        }),
     )
     .unwrap();
     let config: crate::msg::ConfigResponse =

@@ -27,23 +27,13 @@
       "additionalProperties": false
     },
     {
-      "description": "Admin only.",
       "type": "object",
       "required": [
-        "update_fee_curve"
+        "custom_action"
       ],
       "properties": {
-        "update_fee_curve": {
-          "type": "object",
-          "required": [
-            "fee_curve"
-          ],
-          "properties": {
-            "fee_curve": {
-              "$ref": "#/definitions/FeeCurve"
-            }
-          },
-          "additionalProperties": false
+        "custom_action": {
+          "$ref": "#/definitions/HatomPortAdapterMsg"
         }
       },
       "additionalProperties": false
@@ -291,6 +281,32 @@
         }
       },
       "additionalProperties": false
+    },
+    "HatomPortAdapterMsg": {
+      "oneOf": [
+        {
+          "description": "Admin only.",
+          "type": "object",
+          "required": [
+            "update_fee_curve"
+          ],
+          "properties": {
+            "update_fee_curve": {
+              "type": "object",
+              "required": [
+                "fee_curve"
+              ],
+              "properties": {
+                "fee_curve": {
+                  "$ref": "#/definitions/FeeCurve"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "PortInterfaceMsg": {
       "oneOf": [
