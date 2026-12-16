@@ -111,10 +111,22 @@ pub fn execute(
         ExecuteMsg::StandardAction(standard) => {
             dispatch_execute_standard(deps, env, info, &config, standard)
         }
-        ExecuteMsg::PortAction(PortInterfaceMsg::Release { amount, recipient }) => {
-            execute_release(deps, env, info, &config, amount, recipient)
-        }
+        ExecuteMsg::PortAction(port) => dispatch_execute_port(deps, env, info, &config, port),
         ExecuteMsg::CustomAction(custom) => dispatch_execute_custom(deps, info, config, custom),
+    }
+}
+
+fn dispatch_execute_port(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    config: &Config,
+    msg: PortInterfaceMsg,
+) -> Result<Response, ContractError> {
+    match msg {
+        PortInterfaceMsg::Release { amount, recipient } => {
+            execute_release(deps, env, info, config, amount, recipient)
+        }
     }
 }
 
