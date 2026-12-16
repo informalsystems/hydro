@@ -1,10 +1,12 @@
 #[cfg(feature = "cosmwasm_compat")]
 pub mod compat;
 pub mod gatekeeper;
+pub mod h_token;
 pub mod hydro;
 pub mod inflow_adapter;
 pub mod inflow_control_center;
 pub mod inflow_control_center_registry;
+pub mod inflow_port;
 pub mod inflow_vault;
 pub mod lsm;
 pub mod token_info_provider;

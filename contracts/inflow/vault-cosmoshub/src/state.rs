@@ -1,7 +1,8 @@
 use cosmwasm_std::{Addr, StdResult, Storage};
+
 use cw_storage_plus::{Item, Map};
 use interface::inflow_vault::{
-    AdapterInfo, Config, PayoutEntry, WithdrawalEntry, WithdrawalQueueInfo,
+    AdapterInfo, Config, PayoutEntry, PortInfo, WithdrawalEntry, WithdrawalQueueInfo,
 };
 
 /// Configuration of the Inflow smart contract
@@ -70,3 +71,9 @@ pub fn get_next_payout_id(storage: &mut dyn Storage) -> StdResult<u64> {
 
     Ok(payout_id)
 }
+
+/// Registered ports. PORTS: key(denom) -> PortInfo
+pub const PORTS: Map<String, PortInfo> = Map::new("ports");
+
+/// Name of the vault's reserve adapter, if any (Cosmos Hub vault only; see `reserve.rs`).
+pub const RESERVE_ADAPTER: Item<String> = Item::new("reserve_adapter");

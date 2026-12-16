@@ -227,6 +227,7 @@ pub fn execute(
         ExecuteMsg::SwapDepositDenom { .. } => Err(ContractError::Unauthorized),
         ExecuteMsg::Pause {} => pause(deps, info),
         ExecuteMsg::Unpause {} => unpause(deps, info),
+        _ => Err(new_generic_error("not supported on this vault")),
     }
 }
 
@@ -1812,6 +1813,7 @@ pub fn query(deps: Deps<NeutronQuery>, env: Env, msg: QueryMsg) -> StdResult<Bin
         QueryMsg::DryRunDeposit { amount } => {
             to_json_binary(&query_dry_run_deposit(&deps, amount)?)
         }
+        _ => Err(StdError::generic_err("not supported on this vault")),
     }
 }
 

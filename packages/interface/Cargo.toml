@@ -10,3 +10,4 @@ cosmwasm_compat = []
 cosmwasm-std = { workspace = true }
 cosmwasm-schema = { workspace = true }
 serde = { workspace = true }
+schemars = { workspace = true }

@@ -291,6 +291,150 @@
         }
       },
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "ports"
+      ],
+      "properties": {
+        "ports": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "port": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "What the vault holds in a port denom and its value at the port's rate.",
+      "type": "object",
+      "required": [
+        "port_holdings"
+      ],
+      "properties": {
+        "port_holdings": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Simulates a deposit in a port denom (deposit cap and allowed depositor not checked).",
+      "type": "object",
+      "required": [
+        "dry_run_deposit_in_denom"
+      ],
+      "properties": {
+        "dry_run_deposit_in_denom": {
+          "type": "object",
+          "required": [
+            "amount",
+            "denom"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Simulates `WithdrawInDenom` for `shares`.",
+      "type": "object",
+      "required": [
+        "dry_run_withdraw_in_denom"
+      ],
+      "properties": {
+        "dry_run_withdraw_in_denom": {
+          "type": "object",
+          "required": [
+            "denom",
+            "shares"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "shares": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The largest `WithdrawInDenom` payable now.",
+      "type": "object",
+      "required": [
+        "max_withdraw_in_denom"
+      ],
+      "properties": {
+        "max_withdraw_in_denom": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The vault's reserve adapter, if any.",
+      "type": "object",
+      "required": [
+        "reserve_adapter"
+      ],
+      "properties": {
+        "reserve_adapter": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   ],
   "definitions": {
