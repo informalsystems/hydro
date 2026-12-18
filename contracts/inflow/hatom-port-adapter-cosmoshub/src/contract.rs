@@ -257,6 +257,9 @@ fn execute_unregister_depositor(
     validate_admin_caller(&deps.as_ref(), &info)?;
 
     let addr = deps.api.addr_validate(&depositor_address)?;
+    if !WHITELISTED_DEPOSITORS.has(deps.storage, addr.clone()) {
+        return Err(ContractError::DepositorNotRegistered { depositor_address });
+    }
     WHITELISTED_DEPOSITORS.remove(deps.storage, addr);
 
     Ok(Response::new()

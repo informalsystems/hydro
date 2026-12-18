@@ -444,6 +444,49 @@ fn a_single_depositor() {
 }
 
 #[test]
+fn unregister_only_a_registered_depositor() {
+    let mut ctx = Ctx::new("1.25", Decimal::zero());
+    let admin = ctx.admin.clone();
+    let other = ctx.deps.api.addr_make("other");
+    let err = execute(
+        ctx.deps.as_mut(),
+        mock_env(),
+        message_info(&admin, &[]),
+        ExecuteMsg::StandardAction(AdapterInterfaceMsg::UnregisterDepositor {
+            depositor_address: other.to_string(),
+        }),
+    )
+    .unwrap_err();
+    assert!(matches!(err, ContractError::DepositorNotRegistered { .. }));
+
+    let vault = ctx.vault.clone();
+    let res = execute(
+        ctx.deps.as_mut(),
+        mock_env(),
+        message_info(&admin, &[]),
+        ExecuteMsg::StandardAction(AdapterInterfaceMsg::UnregisterDepositor {
+            depositor_address: vault.to_string(),
+        }),
+    )
+    .unwrap();
+    assert!(res
+        .attributes
+        .iter()
+        .any(|a| a.key == "action" && a.value == "unregister_depositor"));
+
+    let err = execute(
+        ctx.deps.as_mut(),
+        mock_env(),
+        message_info(&admin, &[]),
+        ExecuteMsg::StandardAction(AdapterInterfaceMsg::UnregisterDepositor {
+            depositor_address: vault.to_string(),
+        }),
+    )
+    .unwrap_err();
+    assert!(matches!(err, ContractError::DepositorNotRegistered { .. }));
+}
+
+#[test]
 fn fee_curve_updates_are_admin_only() {
     let mut ctx = Ctx::new("1.25", Decimal::zero());
     let mut new_curve = curve();
