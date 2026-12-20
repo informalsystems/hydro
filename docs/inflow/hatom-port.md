@@ -304,6 +304,10 @@ once in liquid ATOM through the normal `Withdraw`: unbonding with no fee and no 
 ATOM. The lock (`contracts/inflow/hatom-lock-cosmoshub`) is the only depositor of hATOM; the vault knows nothing
 about it beyond the port's `allowed_depositor`.
 
+The hold binds the shares minted by the entry, not the depositor: a holder that already had shares can still
+withdraw them in ATOM at once while the shares of its new entry are held (audit I-1). What the hold guarantees is
+that the value entered stays in the vault for the hold period.
+
 **Vault guard.** `UpdatePort` refuses `entry_enabled = true` while `allowed_depositor` is empty
 (`PortEntryWithoutDepositor`), for every port. `RegisterPort` always registers disabled, so it needs no check.
 Exits alone (`exit_enabled` with entry disabled) need no depositor.
