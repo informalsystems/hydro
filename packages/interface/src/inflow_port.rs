@@ -65,8 +65,11 @@ pub struct PortRateResponse {
 pub struct QuoteEntryResponse {
     /// Value credited, after the fee.
     pub value: Uint128,
-    /// Entry fee, kept by the vault's holders.
+    /// Entry fee. The vault mints shares for it to `fee_recipient`, at the share price before
+    /// the entry, so it doesn't go to whoever holds shares at that moment.
     pub fee: Uint128,
+    /// Receives the vault shares minted for `fee`. Nothing is minted to it when `fee` is 0.
+    pub fee_recipient: String,
 }
 
 #[cw_serde]

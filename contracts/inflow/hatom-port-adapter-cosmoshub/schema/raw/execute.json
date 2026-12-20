@@ -314,6 +314,28 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "description": "Admin only.",
+          "type": "object",
+          "required": [
+            "update_fee_recipient"
+          ],
+          "properties": {
+            "update_fee_recipient": {
+              "type": "object",
+              "required": [
+                "fee_recipient"
+              ],
+              "properties": {
+                "fee_recipient": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },

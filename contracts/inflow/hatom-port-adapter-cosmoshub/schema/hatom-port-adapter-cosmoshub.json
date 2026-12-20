@@ -9,6 +9,7 @@
     "required": [
       "admins",
       "fee_curve",
+      "fee_recipient",
       "hatom_contract"
     ],
     "properties": {
@@ -28,6 +29,10 @@
       },
       "fee_curve": {
         "$ref": "#/definitions/FeeCurve"
+      },
+      "fee_recipient": {
+        "description": "Receives the vault shares minted for each entry fee.",
+        "type": "string"
       },
       "hatom_contract": {
         "description": "The hATOM contract. Its denom and bond denom are read from it.",
@@ -409,6 +414,28 @@
                 "properties": {
                   "fee_curve": {
                     "$ref": "#/definitions/FeeCurve"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "description": "Admin only.",
+            "type": "object",
+            "required": [
+              "update_fee_recipient"
+            ],
+            "properties": {
+              "update_fee_recipient": {
+                "type": "object",
+                "required": [
+                  "fee_recipient"
+                ],
+                "properties": {
+                  "fee_recipient": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false

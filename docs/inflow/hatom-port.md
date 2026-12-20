@@ -73,7 +73,7 @@ A port adapter implements the standard adapter interface (`standard_action` / `s
 | Call | Answer / effect |
 |---|---|
 | `Rate {}` | `Decimal`: base denom per unit of the port denom |
-| `QuoteEntry { amount, held, pool_value }` | `{ value, fee }`: base value credited after the entry fee |
+| `QuoteEntry { amount, held, pool_value }` | `{ value, fee, fee_recipient }`: base value credited after the entry fee, the fee, and who receives the vault shares minted for the fee |
 | `QuoteExit { value, held, pool_value }` | `{ amount, fee, base_needed }`: denom paid for `value`, and the base tokens the port needs sent along |
 | `Release { amount, recipient }` (execute, vault only) | pays `amount` of the denom to `recipient`, using the base tokens attached |
 
@@ -90,8 +90,10 @@ section 5 when it fails).
 - `deposit_denom`: today's path, byte for byte.
 - a port denom: refuse if paused, `!entry_enabled`, or `allowed_depositor` is set and `info.sender` differs (the
   sender, not `on_behalf_of`). Deposit cap check as today (the pool value already includes the coin, valued at the
-  rate, see section 5). `QuoteEntry` gives `value`; shares = `value × supply / (pool_value − gross)`, with `gross =
-  amount × rate` (the fee stays with holders). Refuse if `held + amount > max`. Forward the coin to the port
+  rate, see section 5). `QuoteEntry` gives `value`, `fee` and `fee_recipient`; the entrant gets `value × supply /
+  (pool_value − gross)` shares and `fee_recipient` gets `fee × supply / (pool_value − gross)`, with `gross = amount
+  × rate`: both at the share price before the entry, rounded down, so the share price never falls on an entry
+  (section 6). Refuse if `held + amount > max`. Forward the coin to the port
   adapter with `Deposit {}` after checking its `AvailableForDeposit`. Mint shares to the recipient.
 - any other denom: refused ("no port for denom").
 
@@ -146,7 +148,7 @@ Self-contained like the other Hub adapters (skip, cctp, ibc-eureka): its own adm
 depositor, the vault), `standard_action` / `standard_query` with hATOM-only deposits and withdrawals, plus:
 
 - **Config:** `hatom_contract`, `hatom_denom`, `base_denom` (read from the hATOM `Config` at instantiate, so no
-  constants are duplicated), the fee curve `{ target_bps, band_bps, slope, max_entry_fee_bps }`. The hATOM query
+  constants are duplicated), the fee curve `{ reference, target, band, slope, max_fee }`, the fee recipient. The hATOM query
   and response types (`Rate`, `RateResponse`, `SimulateMintNative`, `MintFromNative`) move from
   `h-token-info-provider/src/query.rs` into `packages/interface` and are shared by both contracts.
 - **Rate:** the live hATOM `rate {}` (`exchange_rate`, `Decimal256` to `Decimal`). Not the h-token info provider's
@@ -164,10 +166,20 @@ depositor, the vault), `standard_action` / `standard_query` with hATOM-only depo
   the spot pool value, so an entrant could deposit ATOM just before its entry and withdraw it just after, in the
   same transaction, and pay no fee (and a third party could lower someone else's fee the same way). The reference
   moves only by an admin message. The vault still passes `pool_value` in `QuoteEntry`; the port ignores it.
-  The fee itself still goes to whoever holds shares at the entry, as any gain of the pool: an ATOM deposit held
-  only around an entry receives its pro-rata part of that entry's fee.
-  The admins change the curve with `custom_action: { update_fee_curve: { fee_curve } }`; it is read back in
-  `standard_query: { config: {} }`. Exit fee: see D2.
+- **Fee recipient** (2026-12-20, audit M-1, option A): the fee goes to a fee recipient, not to whoever holds shares
+  at the entry. With the fee left in the pool, an ATOM deposit held only around an entry received its pro-rata part
+  of that entry's fee, so a large enough temporary deposit took back most of the entrant's own fee, or of someone
+  else's. Now the hATOM stays in the vault (the pool gains the whole entry) and the vault mints shares for the fee
+  to the recipient: the entrant gets shares for `value = gross − fee`, the recipient shares for `fee`, both at the
+  share price before the entry and rounded down. The share price does not move on an entry, fee or not, except by
+  rounding, which is always in favor of the holders (each mint rounds down, the fee rounds up). A temporary
+  deposit gets back exactly what it put in. The recipient is in the adapter's config: required at instantiate
+  (`fee_recipient`), changed by the admins with `custom_action: { update_fee_recipient: { fee_recipient } }`, and
+  passed to the vault in every `QuoteEntry` answer (`fee_recipient`, a field of the shared port interface), which
+  the vault validates. No shares are minted to it when the fee is 0. Events: `deposit_in_denom` gains
+  `fee_recipient` and `fee_shares_minted`. `DryRunDepositInDenom`'s `shares` are the entrant's.
+- The admins change the curve with `custom_action: { update_fee_curve: { fee_curve } }`; curve and recipient are
+  read back in `standard_query: { config: {} }`. Exit fee: see D2.
 - **Release:** pays from the hATOM it holds; for the shortfall it calls `MintFromNative { recipient: self, min_out:
   shortfall }` with the ATOM attached, then sends `amount` to the recipient. Any surplus from the mint stays in the
   port (counted in the vault's value). `QuoteExit` sizes `base_needed` with hATOM's `SimulateMintNative`, so the
@@ -248,7 +260,8 @@ These supersede the recommendations above where they differ.
   port mints with `base_needed = value - held value` and pays what that mints; a failing port query fails
   `PoolInfo`; placeholder curve; `Release` from the vault only; performance fee applies). D5 changed on
   2026-12-20 for the rate (audit L-2): a failing `Rate` stops only the port's own paths, and `PoolInfo` values the
-  port at its last good rate (section 5).
+  port at its last good rate (section 5). D12 no longer applies to entry fees since 2026-12-20: they go to the fee
+  recipient as shares and no longer raise the share price.
 - **D4:** `max` in hATOM units, applied only to what the port adapter itself holds, and only on user deposits in
   the port denom. Operator moves (`DepositToAdapterInDenom` into the port, `MoveAdapterFunds`) are not capped.
   So `max` limits what users bring in through the port; hATOM the vault holds from deployments (its own balance,

@@ -305,6 +305,8 @@ pub struct Suite {
     pub hatom: Addr,
     pub port: Addr,
     pub tracked_adapter: Addr,
+    /// The port adapter's fee recipient.
+    pub fee_recipient: Addr,
     pub shares_denom: String,
 }
 
@@ -333,6 +335,7 @@ impl Suite {
         let user = app.api().addr_make("user");
         let lock = app.api().addr_make("lock");
         let issuer = app.api().addr_make("issuer");
+        let fee_recipient = app.api().addr_make("fee_recipient");
 
         app.sudo(
             BankSudo::Mint {
@@ -477,6 +480,7 @@ impl Suite {
                     depositor: Some(vault.to_string()),
                     hatom_contract: hatom.to_string(),
                     fee_curve: fee_curve(),
+                    fee_recipient: fee_recipient.to_string(),
                 },
                 &[],
                 "hatom port",
@@ -514,6 +518,7 @@ impl Suite {
             hatom,
             port,
             tracked_adapter,
+            fee_recipient,
             shares_denom,
         };
 

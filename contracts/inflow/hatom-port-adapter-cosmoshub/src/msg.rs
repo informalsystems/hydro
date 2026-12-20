@@ -22,6 +22,8 @@ pub struct InstantiateMsg {
     /// The hATOM contract. Its denom and bond denom are read from it.
     pub hatom_contract: String,
     pub fee_curve: FeeCurve,
+    /// Receives the vault shares minted for each entry fee.
+    pub fee_recipient: String,
 }
 
 #[cw_serde]
@@ -35,6 +37,8 @@ pub enum ExecuteMsg {
 pub enum HatomPortAdapterMsg {
     /// Admin only.
     UpdateFeeCurve { fee_curve: FeeCurve },
+    /// Admin only.
+    UpdateFeeRecipient { fee_recipient: String },
 }
 
 #[cw_serde]

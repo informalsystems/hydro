@@ -105,6 +105,7 @@ impl Ctx {
         let admin = deps.api.addr_make("admin");
         let vault = deps.api.addr_make("vault");
         let hatom = deps.api.addr_make("hatom");
+        let fee_recipient = deps.api.addr_make("fee_recipient");
         mock_hatom(&mut deps, hatom.clone(), dec(rate), mint_fee);
         instantiate(
             deps.as_mut(),
@@ -115,6 +116,7 @@ impl Ctx {
                 depositor: Some(vault.to_string()),
                 hatom_contract: hatom.to_string(),
                 fee_curve: curve(),
+                fee_recipient: fee_recipient.to_string(),
             },
         )
         .unwrap();
@@ -542,4 +544,59 @@ fn fee_curve_updates_are_admin_only() {
     let config: crate::msg::ConfigResponse =
         ctx.standard_query(AdapterInterfaceQueryMsg::Config {});
     assert_eq!(config.config.fee_curve, new_curve);
+}
+
+#[test]
+fn fee_recipient_updates_are_admin_only_and_carried_by_quotes() {
+    let mut ctx = Ctx::new("1.25", Decimal::zero());
+    let quote: QuoteEntryResponse = ctx.port_query(PortInterfaceQueryMsg::QuoteEntry {
+        amount: Uint128::new(1_000),
+        held: Uint128::zero(),
+        pool_value: Uint128::new(1_000_000),
+    });
+    assert_eq!(
+        quote.fee_recipient,
+        ctx.deps.api.addr_make("fee_recipient").to_string()
+    );
+
+    let treasury = ctx.deps.api.addr_make("treasury");
+    let update = ExecuteMsg::CustomAction(HatomPortAdapterMsg::UpdateFeeRecipient {
+        fee_recipient: treasury.to_string(),
+    });
+    let vault = ctx.vault.clone();
+    let err = execute(
+        ctx.deps.as_mut(),
+        mock_env(),
+        message_info(&vault, &[]),
+        update.clone(),
+    )
+    .unwrap_err();
+    assert!(matches!(err, ContractError::UnauthorizedAdmin {}));
+    let admin = ctx.admin.clone();
+    assert!(execute(
+        ctx.deps.as_mut(),
+        mock_env(),
+        message_info(&admin, &[]),
+        ExecuteMsg::CustomAction(HatomPortAdapterMsg::UpdateFeeRecipient {
+            fee_recipient: "not an address".to_string(),
+        }),
+    )
+    .is_err());
+    execute(
+        ctx.deps.as_mut(),
+        mock_env(),
+        message_info(&admin, &[]),
+        update,
+    )
+    .unwrap();
+
+    let config: crate::msg::ConfigResponse =
+        ctx.standard_query(AdapterInterfaceQueryMsg::Config {});
+    assert_eq!(config.config.fee_recipient, treasury);
+    let quote: QuoteEntryResponse = ctx.port_query(PortInterfaceQueryMsg::QuoteEntry {
+        amount: Uint128::new(1_000),
+        held: Uint128::zero(),
+        pool_value: Uint128::new(1_000_000),
+    });
+    assert_eq!(quote.fee_recipient, treasury.to_string());
 }

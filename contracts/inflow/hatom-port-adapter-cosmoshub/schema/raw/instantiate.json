@@ -5,6 +5,7 @@
   "required": [
     "admins",
     "fee_curve",
+    "fee_recipient",
     "hatom_contract"
   ],
   "properties": {
@@ -24,6 +25,10 @@
     },
     "fee_curve": {
       "$ref": "#/definitions/FeeCurve"
+    },
+    "fee_recipient": {
+      "description": "Receives the vault shares minted for each entry fee.",
+      "type": "string"
     },
     "hatom_contract": {
       "description": "The hATOM contract. Its denom and bond denom are read from it.",

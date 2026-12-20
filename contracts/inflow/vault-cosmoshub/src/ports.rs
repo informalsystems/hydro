@@ -534,13 +534,23 @@ fn port_attributes(
 // ========== DEPOSIT ==========
 
 struct EntryQuote {
-    /// The port's quote: value credited (deposit denom) and fee.
+    /// The port's quote: value credited (deposit denom), fee and fee recipient.
     quote: QuoteEntryResponse,
+    /// Shares for the entrant, worth `quote.value`.
     shares: Uint128,
+    /// Shares for the fee recipient, worth `quote.fee`.
+    fee_shares: Uint128,
+    fee_recipient: Addr,
 }
 
 /// Prices an entry of `amount` of the port denom. `pool_value_base` and `held` are taken
 /// before the entry (the caller removes the tokens already received).
+///
+/// The entrant gets shares for the value net of the fee and the fee recipient shares for the
+/// fee, both at the share price before the entry and rounded down, while the pool gains the
+/// whole entry: the share price never falls on an entry, and the fee doesn't go to whoever
+/// holds shares at that moment (audit M-1). The rounding remainder, under one share each,
+/// stays with the holders.
 fn price_entry(
     deps: &Deps<TokenFactoryQuery>,
     config: &Config,
@@ -564,12 +574,22 @@ fn price_entry(
     if quote.value.is_zero() {
         return Err(new_generic_error("deposit is worth zero"));
     }
-    let value_base = convert_deposit_token_into_base_token(deps, config, quote.value)?;
+    let fee_recipient = deps.api.addr_validate(&quote.fee_recipient)?;
+    // Shares for `value` (deposit denom) at the share price before the entry.
     // `calculate_number_of_shares_to_mint` takes the pool value with the deposit included.
-    let pool_with_value = pool_value_base.checked_add(value_base)?;
-    let shares =
-        calculate_number_of_shares_to_mint(value_base, pool_with_value, total_shares_issued)?;
-    Ok(EntryQuote { quote, shares })
+    let shares_at_pre_entry_price = |value: Uint128| -> Result<Uint128, ContractError> {
+        let value_base = convert_deposit_token_into_base_token(deps, config, value)?;
+        let pool_with_value = pool_value_base.checked_add(value_base)?;
+        calculate_number_of_shares_to_mint(value_base, pool_with_value, total_shares_issued)
+    };
+    let shares = shares_at_pre_entry_price(quote.value)?;
+    let fee_shares = shares_at_pre_entry_price(quote.fee)?;
+    Ok(EntryQuote {
+        quote,
+        shares,
+        fee_shares,
+        fee_recipient,
+    })
 }
 
 pub(crate) fn deposit_in_denom(
@@ -646,10 +666,18 @@ pub(crate) fn deposit_in_denom(
         amount: entry.shares,
         mint_to_address: recipient.to_string(),
     };
-
-    Ok(Response::new()
+    let mut response = Response::new()
         .add_message(forward)
-        .add_message(CosmosMsg::Custom(mint))
+        .add_message(CosmosMsg::Custom(mint));
+    if !entry.fee_shares.is_zero() {
+        response = response.add_message(CosmosMsg::Custom(TokenFactoryMsg::MintTokens {
+            denom: config.vault_shares_denom.clone(),
+            amount: entry.fee_shares,
+            mint_to_address: entry.fee_recipient.to_string(),
+        }));
+    }
+
+    Ok(response
         .add_attribute("action", "deposit_in_denom")
         .add_attribute("sender", info.sender)
         .add_attribute("recipient", recipient)
@@ -657,7 +685,9 @@ pub(crate) fn deposit_in_denom(
         .add_attribute("deposit_amount", coin.amount)
         .add_attribute("value", entry.quote.value)
         .add_attribute("fee", entry.quote.fee)
-        .add_attribute("vault_shares_minted", entry.shares))
+        .add_attribute("vault_shares_minted", entry.shares)
+        .add_attribute("fee_recipient", entry.fee_recipient)
+        .add_attribute("fee_shares_minted", entry.fee_shares))
 }
 
 pub(crate) fn dry_run_deposit_in_denom(

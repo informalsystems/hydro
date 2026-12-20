@@ -79,6 +79,7 @@ pub fn instantiate(
         hatom_denom: hatom_config.denom,
         base_denom: hatom_state.bond_denom,
         fee_curve: msg.fee_curve,
+        fee_recipient: deps.api.addr_validate(&msg.fee_recipient)?,
     };
     CONFIG.save(deps.storage, &config)?;
 
@@ -88,7 +89,8 @@ pub fn instantiate(
         .add_attribute("contract_version", CONTRACT_VERSION)
         .add_attribute("hatom_contract", config.hatom_contract)
         .add_attribute("hatom_denom", config.hatom_denom)
-        .add_attribute("base_denom", config.base_denom))
+        .add_attribute("base_denom", config.base_denom)
+        .add_attribute("fee_recipient", config.fee_recipient))
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -139,6 +141,9 @@ fn dispatch_execute_custom(
     match msg {
         HatomPortAdapterMsg::UpdateFeeCurve { fee_curve } => {
             execute_update_fee_curve(deps, info, config, fee_curve)
+        }
+        HatomPortAdapterMsg::UpdateFeeRecipient { fee_recipient } => {
+            execute_update_fee_recipient(deps, info, config, fee_recipient)
         }
     }
 }
@@ -444,6 +449,22 @@ fn execute_update_fee_curve(
         .add_attribute("max_fee", fee_curve.max_fee.to_string()))
 }
 
+fn execute_update_fee_recipient(
+    deps: DepsMut,
+    info: MessageInfo,
+    mut config: Config,
+    fee_recipient: String,
+) -> Result<Response, ContractError> {
+    validate_admin_caller(&deps.as_ref(), &info)?;
+    config.fee_recipient = deps.api.addr_validate(&fee_recipient)?;
+    CONFIG.save(deps.storage, &config)?;
+
+    Ok(Response::new()
+        .add_attribute("action", "update_fee_recipient")
+        .add_attribute("sender", info.sender)
+        .add_attribute("fee_recipient", config.fee_recipient))
+}
+
 // ========== QUERY ==========
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -579,7 +600,8 @@ fn query_port(
 
 /// Entry worth `amount × rate`, less the curve's fee for moving the vault's hATOM value from
 /// `held × rate` to `(held + amount) × rate`, measured against the curve's `reference`. Values
-/// rounded down, the fee up (in favor of the vault's holders).
+/// rounded down, the fee up (in favor of the vault's holders). The fee goes to the configured
+/// fee recipient, as vault shares the vault mints for it.
 pub fn quote_entry(
     config: &Config,
     rate: Decimal,
@@ -592,6 +614,7 @@ pub fn quote_entry(
     Ok(QuoteEntryResponse {
         value: gross - fee,
         fee,
+        fee_recipient: config.fee_recipient.to_string(),
     })
 }
 

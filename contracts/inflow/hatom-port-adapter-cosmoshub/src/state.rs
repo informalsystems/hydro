@@ -12,6 +12,8 @@ pub struct Config {
     /// hATOM's bond denom (the vault's deposit denom), read from the hATOM contract.
     pub base_denom: String,
     pub fee_curve: FeeCurve,
+    /// Receives the vault shares minted for each entry fee (see `QuoteEntryResponse`).
+    pub fee_recipient: Addr,
 }
 
 /// Depositor information: no capabilities, the registered depositor can withdraw.

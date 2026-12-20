@@ -429,7 +429,8 @@ fn entry_fee_above_the_band() {
         .unwrap();
     assert_eq!(dry.fee.u128(), 1_500);
     assert_eq!(dry.value.u128(), 48_500);
-    // The fee stays with the holders: the new shares are priced on the net value.
+    // The entrant's shares are priced on the net value; the fee recipient gets shares for the
+    // fee, at the same price.
     assert_eq!(dry.shares.u128(), 48_500);
 
     let user = suite.user.clone();
@@ -442,7 +443,11 @@ fn entry_fee_above_the_band() {
         .unwrap();
     let pool = suite.pool();
     assert_eq!(pool.total_pool_value.u128(), 150_000);
-    assert_eq!(pool.total_shares_issued.u128(), 148_500);
+    assert_eq!(pool.total_shares_issued.u128(), 150_000);
+    assert_eq!(
+        suite.balance(&suite.fee_recipient.clone(), &suite.shares_denom.clone()),
+        1_500
+    );
 }
 
 #[test]
@@ -1223,6 +1228,7 @@ fn reserve_is_excluded_from_the_pool_value() {
                 depositor: Some(suite.vault.to_string()),
                 hatom_contract: suite.hatom.to_string(),
                 fee_curve: fee_curve(),
+                fee_recipient: suite.fee_recipient.to_string(),
             },
             &[],
             "spare",
@@ -1689,6 +1695,22 @@ fn hatom_entry(suite: &mut Suite, entrant: &Addr, amount: u128) -> (u128, u128) 
 const HONEST_FEE: u128 = 7_500;
 const HONEST_SHARES: u128 = 242_500;
 
+fn shares_value(suite: &Suite, shares: u128) -> u128 {
+    suite
+        .query::<Uint128>(QueryMsg::SharesEquivalentValue {
+            shares: Uint128::new(shares),
+        })
+        .unwrap()
+        .u128()
+}
+
+/// The fee recipient's shares after `fee_suite()`'s entry: worth the fee.
+fn assert_fee_went_to_the_recipient(suite: &Suite) {
+    let recipient_shares = suite.balance(&suite.fee_recipient.clone(), &suite.shares_denom.clone());
+    assert_eq!(recipient_shares, HONEST_FEE);
+    assert_eq!(shares_value(suite, recipient_shares), HONEST_FEE);
+}
+
 #[test]
 fn entry_fee_is_the_same_when_wrapped_in_an_atom_deposit_and_withdrawal() {
     let (mut honest, entrant) = fee_suite();
@@ -1696,9 +1718,14 @@ fn entry_fee_is_the_same_when_wrapped_in_an_atom_deposit_and_withdrawal() {
         hatom_entry(&mut honest, &entrant, 200_000),
         (HONEST_FEE, HONEST_SHARES)
     );
+    assert_fee_went_to_the_recipient(&honest);
+    // The entrant pays the whole fee: its shares are worth the entry less the fee.
+    assert_eq!(shares_value(&honest, HONEST_SHARES), 250_000 - HONEST_FEE);
 
     // The audit's scenario: 920,000 ATOM deposited first (pool 1,420,000), the entry, then the
-    // ATOM withdrawn in the same transaction. The fee no longer depends on the pool value.
+    // ATOM withdrawn in the same transaction. The fee doesn't depend on the pool value, and it
+    // goes to the fee recipient, not to the holders of the moment: the temporary deposit gets
+    // back exactly what it put in.
     let (mut s, entrant) = fee_suite();
     mint(&mut s, &entrant, 920_000, ATOM);
     s.execute(
@@ -1719,13 +1746,13 @@ fn entry_fee_is_the_same_when_wrapped_in_an_atom_deposit_and_withdrawal() {
         &[Coin::new(free_shares, shares_denom.as_str())],
     )
     .unwrap();
-    // The fee went to the holders at the time of the entry, the temporary shares included:
-    // 920,000 x 1,670,000 / 1,662,500 = 924,150. Not changed by the curve (see the report).
-    assert_eq!(s.balance(&entrant, ATOM), 924_150);
+    assert_eq!(s.balance(&entrant, ATOM), 920_000);
+    assert_eq!(shares_value(&s, HONEST_SHARES), 250_000 - HONEST_FEE);
+    assert_fee_went_to_the_recipient(&s);
 }
 
 #[test]
-fn a_third_party_atom_deposit_around_an_entry_does_not_change_its_fee() {
+fn a_third_party_atom_deposit_around_an_entry_gains_nothing() {
     let (mut s, entrant) = fee_suite();
     let third = s.app.api().addr_make("third");
     mint(&mut s, &third, 1_000_000, ATOM);
@@ -1735,8 +1762,7 @@ fn a_third_party_atom_deposit_around_an_entry_does_not_change_its_fee() {
         &[Coin::new(1_000_000u128, ATOM)],
     )
     .unwrap();
-    // Same fee and same shares as without the third party's deposit (the share price is
-    // unchanged by an ATOM deposit).
+    // Same fee and same shares as without the third party's deposit.
     assert_eq!(
         hatom_entry(&mut s, &entrant, 200_000),
         (HONEST_FEE, HONEST_SHARES)
@@ -1748,9 +1774,49 @@ fn a_third_party_atom_deposit_around_an_entry_does_not_change_its_fee() {
         &[Coin::new(1_000_000u128, shares_denom.as_str())],
     )
     .unwrap();
-    // As any holder at the time of the entry, it receives its pro-rata part of the fee:
-    // 1,000,000 x 1,750,000 / 1,742,500 = 1,004,304.
-    assert_eq!(s.balance(&third, ATOM), 1_004_304);
+    // It gets back exactly what it put in: no part of the fee.
+    assert_eq!(s.balance(&third, ATOM), 1_000_000);
+    assert_fee_went_to_the_recipient(&s);
+}
+
+#[test]
+fn the_share_price_does_not_move_on_an_entry() {
+    // Make the share price not 1 first: the rate rises after a first entry.
+    let (mut s, entrant) = fee_suite();
+    mint(&mut s, &entrant, 300_000, HATOM);
+    hatom_entry(&mut s, &entrant, 100_000);
+    s.set_rate(dec("1.3317"));
+
+    for amount in [3u128, 7, 99_999, 150_001] {
+        let before = s.pool();
+        let (fee, shares) = hatom_entry(&mut s, &entrant, amount);
+        let after = s.pool();
+        let (p0, s0) = (
+            before.total_pool_value.u128(),
+            before.total_shares_issued.u128(),
+        );
+        let (p1, s1) = (
+            after.total_pool_value.u128(),
+            after.total_shares_issued.u128(),
+        );
+        // The price never falls: p1 / s1 >= p0 / s0.
+        assert!(
+            p1 * s0 >= p0 * s1,
+            "price fell on {amount}: {p0}/{s0} -> {p1}/{s1}"
+        );
+        // And rises only by rounding (under four shares' worth), at the entrant's and the
+        // recipient's expense: under one
+        // share for each of the two mints, one unit for the fee rounded up, and one unit
+        // between the quote's value (rounded down on the entry) and the pool's (rounded down on
+        // the whole holding).
+        let minted = s1 - s0;
+        assert!(minted >= shares, "{amount}");
+        let entered = p1 - p0;
+        assert!(
+            entered * s0 >= minted * p0 && entered * s0 - minted * p0 < 4 * p0,
+            "{amount}: entered {entered}, minted {minted} (fee {fee})"
+        );
+    }
 }
 
 #[test]

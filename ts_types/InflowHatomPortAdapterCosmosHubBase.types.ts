@@ -10,6 +10,7 @@ export interface InstantiateMsg {
   admins: string[];
   depositor?: string | null;
   fee_curve: FeeCurve;
+  fee_recipient: string;
   hatom_contract: string;
 }
 export interface FeeCurve {
@@ -65,6 +66,10 @@ export type PortInterfaceMsg = {
 export type HatomPortAdapterMsg = {
   update_fee_curve: {
     fee_curve: FeeCurve;
+  };
+} | {
+  update_fee_recipient: {
+    fee_recipient: string;
   };
 };
 export interface Coin {
