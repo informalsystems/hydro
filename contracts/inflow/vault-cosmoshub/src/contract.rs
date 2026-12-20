@@ -147,12 +147,15 @@ pub fn instantiate(
 
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn execute(
-    deps: DepsMut<TokenFactoryQuery>,
+    mut deps: DepsMut<TokenFactoryQuery>,
     env: Env,
     info: MessageInfo,
     msg: ExecuteMsg,
 ) -> Result<Response<TokenFactoryMsg>, ContractError> {
     let config = load_config(deps.storage)?;
+    if crate::ports::reads_port_rates(&msg) {
+        crate::ports::record_port_rates(&mut deps, &config)?;
+    }
 
     match msg {
         ExecuteMsg::Deposit { on_behalf_of } => deposit(deps, env, info, &config, on_behalf_of),

@@ -81,7 +81,8 @@ A port adapter implements the standard adapter interface (`standard_action` / `s
 control center's total pool value. The vault passes them so the curve is a pure function of its inputs and the
 vault's own hATOM counts in the band. The hATOM port does not use `pool_value` (its fee is measured against an
 admin-set reference, section 6); the field stays in the interface for other ports. The design doc's separate `Position {}` is dropped: the vault values
-`DepositorPosition { denom }` with the same `Rate`, so one rate is used for quotes and valuation.
+its holdings with the same `Rate`, so one rate is used for quotes and valuation (with the stored fallback of
+section 5 when it fails).
 
 ## 4. Routing (vault)
 
@@ -104,10 +105,40 @@ recipient }` with `base_needed` ATOM, burn the shares. All or nothing, never que
 
 ## 5. Valuation (vault `PoolInfo`)
 
-For each registered port (enabled or not): `units = vault balance of the denom + Σ DepositorPosition { denom }
-over NotTracked adapters`; `value = units × Rate`, rounded down, added to `adapter_deposits_base_tokens`. Response
-fields unchanged, so the control center needs no change. With no port registered the code path and the numbers are
-exactly today's. A port whose `Rate` or position query fails makes `PoolInfo` fail (D5).
+For each registered port (enabled or not): `units = vault balance of the denom + the port adapter's bank balance
+of the denom + Σ DepositorPosition { denom } over the other NotTracked adapters`; `value = units × rate`, rounded
+down, added to `adapter_deposits_base_tokens`. Response fields unchanged, so the control center needs no change.
+With no port registered the code path and the numbers are exactly today's. A port holding nothing adds zero
+without reading its rate.
+
+**Rate failure (2026-12-20, audit L-2).** A failing port must not freeze the deposit denom's paths on this vault
+and on every other sub-vault of the control center (whose `PoolInfo` sums this one's). So:
+- The vault stores each port's last good rate (`PORT_RATES`): `RegisterPort` stores the first one, and every
+  execute path that values a port denom (`Deposit`, `Withdraw`, `CancelWithdrawal`, `WithdrawInDenom`,
+  `DepositFromDeployment`, the `InDenom` deployment and adapter calls, `MoveAdapterFunds`) reads every port's live
+  `Rate` and stores those that answer. Queries can't write, so `PoolInfo` uses the live rate when the port answers
+  and the stored one otherwise. `UnregisterPort` removes it.
+- Valuation (`PoolInfo`, `PortHoldings`, and through them the share price of ATOM deposits, withdrawals and
+  cancellations): live rate, else the stored one.
+- Entries and exits in the port denom, and the deployment paths that value it (`WithdrawForDeploymentInDenom`,
+  `DepositFromDeployment` of it, moves to or from a `Tracked` adapter), use the live rate only: they are refused
+  while it fails. Pulling the denom from a `NotTracked` adapter (the port) to the vault needs no rate and still works.
+- The port adapter's holding is read with the vault's own bank balance query of the adapter, not with its
+  `DepositorPosition`: the adapter answers its bank balance for its single depositor anyway (audit L-6), so the
+  value is the same, and a failing or changed answer from the adapter (a failing query, or the vault unregistered
+  as its depositor, audit L-3) changes nothing.
+- Which way a stored rate errs: hATOM's rate rises with the staking yield and falls only after a slash. The stored
+  rate is the one read by the vault's last execute path before the failure, so in the normal case it is slightly
+  low: during the failure the pool is slightly undervalued, ATOM depositors get slightly more shares and ATOM
+  withdrawers slightly less, by the yield on the hATOM held since that read (about 0.04% a day at a 15% yearly yield,
+  times the hATOM share of the pool, which `max` bounds). After a slash it errs the other way, by the slash on the
+  hATOM held. Both are small and short against freezing every deposit and withdrawal; when the rate answers
+  again the next execute path stores it.
+- Still a full stop: a port adapter or hATOM contract that runs out of gas in `Rate` (gas is not an error a query
+  can catch), and a failing `DepositorPosition { denom }` of another `NotTracked` adapter (the live ATOM vault has
+  none besides the port).
+- Migration from code 752: `PORT_RATES` starts empty; the port is registered after the migration, so
+  `RegisterPort` sets the first stored rate. Nothing else is needed.
 
 ## 6. hATOM port adapter (`contracts/inflow/hatom-port-adapter-cosmoshub`)
 
@@ -215,7 +246,9 @@ These supersede the recommendations above where they differ.
   returns a "not supported" error for them.
 - **D2, D3, D5, D10, D11, D12:** as recommended (no exit fee; the mint's imbalance fee goes to the exiter, since the
   port mints with `base_needed = value - held value` and pays what that mints; a failing port query fails
-  `PoolInfo`; placeholder curve; `Release` from the vault only; performance fee applies).
+  `PoolInfo`; placeholder curve; `Release` from the vault only; performance fee applies). D5 changed on
+  2026-12-20 for the rate (audit L-2): a failing `Rate` stops only the port's own paths, and `PoolInfo` values the
+  port at its last good rate (section 5).
 - **D4:** `max` in hATOM units, applied only to what the port adapter itself holds, and only on user deposits in
   the port denom. Operator moves (`DepositToAdapterInDenom` into the port, `MoveAdapterFunds`) are not capped.
   So `max` limits what users bring in through the port; hATOM the vault holds from deployments (its own balance,
@@ -251,10 +284,11 @@ amount understates it until the next `SubmitDeployedAmount`, which values it fre
 today, whose value also moves between submissions; acceptable. hATOM in the vault and in `NotTracked` adapters (the
 port) is valued live.
 
-**Pool value.** For each port: the vault's balance plus every `NotTracked` adapter's `DepositorPosition` in the
-denom (the reserve excluded), times the port's rate, added to `adapter_deposits_base_tokens`. No port: no extra
-query, same numbers as today. Any failing query in this part fails `PoolInfo` (D5), including a `NotTracked`
-adapter that errors on a denom it doesn't hold; the Hub adapters in the repo (basic, skip, cctp, eureka) all answer 0.
+**Pool value.** For each port: the vault's balance plus the port adapter's bank balance plus every other
+`NotTracked` adapter's `DepositorPosition` in the denom (the reserve excluded), times the port's rate (live, else
+the last good one: section 5), added to `adapter_deposits_base_tokens`. No port: no extra query, same numbers as
+today. Any other failing query in this part fails `PoolInfo` (D5), including a `NotTracked` adapter that errors on
+a denom it doesn't hold; the Hub adapters in the repo (basic, skip, cctp, eureka) all answer 0.
 
 **Events.** New actions `deposit_in_denom`, `withdraw_in_denom`, port registry actions, reserve actions. Existing
 actions keep their attributes; on a port denom they gain a trailing `denom` attribute (the deposit-denom events are

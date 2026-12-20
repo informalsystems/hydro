@@ -5,6 +5,10 @@
 //! path that moves a valued denom (deposits, withdrawals, deployment, adapter moves) values it
 //! the same way: `amount × rate` in the deposit denom, then converted to base tokens like the
 //! deposit denom itself.
+//!
+//! When a port's live rate fails, only that port's entries, exits and deployment paths stop:
+//! the pool value (and so the deposit denom's own paths) uses the port's last good rate, stored
+//! by every execute path that reads the rate.
 
 use cosmwasm_std::{
     Addr, Coin, CosmosMsg, Decimal, Deps, DepsMut, Env, MessageInfo, Order, Response, StdError,
@@ -22,8 +26,8 @@ use interface::{
     },
     inflow_vault::{
         AdapterInfo, AllocationMode, Config, DeploymentTracking, DryRunDepositInDenomResponse,
-        DryRunWithdrawInDenomResponse, MaxWithdrawInDenomResponse, PortHoldingsResponse, PortInfo,
-        PortsResponse,
+        DryRunWithdrawInDenomResponse, ExecuteMsg, MaxWithdrawInDenomResponse,
+        PortHoldingsResponse, PortInfo, PortsResponse,
     },
 };
 use token_bindings::{TokenFactoryMsg, TokenFactoryQuery};
@@ -37,7 +41,7 @@ use crate::{
         verify_not_paused,
     },
     error::{new_generic_error, ContractError},
-    state::{load_withdrawal_queue_info, ADAPTERS, PORTS},
+    state::{load_withdrawal_queue_info, ADAPTERS, PORTS, PORT_RATES},
 };
 
 // ========== QUERIES ==========
@@ -59,7 +63,7 @@ pub(crate) fn query_port_holdings(
 ) -> StdResult<PortHoldingsResponse> {
     let port = load_port(deps.storage, &denom)?;
     let holdings = holdings(deps, env, &port)?;
-    let rate = port_rate(deps, config, &port)?;
+    let rate = valuation_rate(deps, config, &port)?;
     Ok(PortHoldingsResponse {
         rate,
         in_vault: holdings.in_vault,
@@ -130,8 +134,9 @@ fn port_adapter(storage: &dyn Storage, port: &PortInfo) -> StdResult<AdapterInfo
         .ok_or_else(|| StdError::generic_err(format!("Adapter not found: {}", port.adapter)))
 }
 
-/// The port's rate: deposit denom per unit of the port denom. Fails if the port prices in
-/// another denom than the vault's deposit denom.
+/// The port's live rate: deposit denom per unit of the port denom. Fails if the port prices in
+/// another denom than the vault's deposit denom. Entries, exits and deployment paths in the
+/// port denom use it, so they stop while it fails.
 pub(crate) fn port_rate(
     deps: &Deps<TokenFactoryQuery>,
     config: &Config,
@@ -146,6 +151,66 @@ pub(crate) fn port_rate(
         )));
     }
     Ok(response.rate)
+}
+
+/// The rate the vault values its holdings of the port denom at (`PoolInfo`, and through it the
+/// deposit denom's own paths): the live rate, or the last good one if the live rate fails.
+/// Fails only if both are missing.
+pub(crate) fn valuation_rate(
+    deps: &Deps<TokenFactoryQuery>,
+    config: &Config,
+    port: &PortInfo,
+) -> StdResult<Decimal> {
+    match port_rate(deps, config, port) {
+        Ok(rate) => Ok(rate),
+        Err(live) => PORT_RATES
+            .may_load(deps.storage, port.denom.clone())?
+            .ok_or_else(|| {
+                StdError::generic_err(format!(
+                    "port {}: no rate (live: {live}; none stored)",
+                    port.denom
+                ))
+            }),
+    }
+}
+
+/// Execute messages whose path values a port denom: their execution stores the ports' live
+/// rates (see `record_port_rates`).
+pub(crate) fn reads_port_rates(msg: &ExecuteMsg) -> bool {
+    matches!(
+        msg,
+        ExecuteMsg::Deposit { .. }
+            | ExecuteMsg::Withdraw { .. }
+            | ExecuteMsg::CancelWithdrawal { .. }
+            | ExecuteMsg::WithdrawInDenom { .. }
+            | ExecuteMsg::DepositFromDeployment {}
+            | ExecuteMsg::WithdrawForDeploymentInDenom { .. }
+            | ExecuteMsg::DepositToAdapterInDenom { .. }
+            | ExecuteMsg::WithdrawFromAdapterInDenom { .. }
+            | ExecuteMsg::MoveAdapterFunds { .. }
+    )
+}
+
+/// Stores every port's live rate that answers, as its last good rate. A port whose rate fails
+/// keeps the one stored. Queries can't write, so this runs in execute paths only. No query
+/// when no port is registered.
+pub(crate) fn record_port_rates(
+    deps: &mut DepsMut<TokenFactoryQuery>,
+    config: &Config,
+) -> StdResult<()> {
+    let ports = PORTS
+        .range(deps.storage, None, None, Order::Ascending)
+        .map(|entry| entry.map(|(_, port)| port))
+        .collect::<StdResult<Vec<_>>>()?;
+    for port in ports {
+        let Ok(rate) = port_rate(&deps.as_ref(), config, &port) else {
+            continue;
+        };
+        if PORT_RATES.may_load(deps.storage, port.denom.clone())? != Some(rate) {
+            PORT_RATES.save(deps.storage, port.denom, &rate)?;
+        }
+    }
+    Ok(())
 }
 
 fn query_port_rate(deps: &Deps<TokenFactoryQuery>, adapter: &Addr) -> StdResult<PortRateResponse> {
@@ -184,8 +249,11 @@ impl Holdings {
 }
 
 /// What the vault holds in a port denom, outside the deployed amount: its own balance and its
-/// NotTracked adapters' positions. Tracked adapters are counted in the deployed amount. Any
-/// failing query fails (never a silently lower value).
+/// NotTracked adapters' positions. Tracked adapters are counted in the deployed amount. The port
+/// adapter's position is its bank balance of the denom, read here (what its `DepositorPosition`
+/// answers for its single depositor), so a failing or changed answer from the port adapter
+/// can't freeze or lower the valuation. Any other failing query fails (never a silently lower
+/// value).
 pub(crate) fn holdings(
     deps: &Deps<TokenFactoryQuery>,
     env: &Env,
@@ -203,6 +271,14 @@ pub(crate) fn holdings(
             continue;
         }
         if crate::reserve::is_reserve_adapter(deps.storage, &name)? {
+            continue;
+        }
+        if name == port.adapter {
+            in_port = deps
+                .querier
+                .query_balance(adapter.address.as_str(), &port.denom)?
+                .amount;
+            in_adapters = in_adapters.checked_add(in_port)?;
             continue;
         }
         let position: DepositorPositionResponse = deps
@@ -223,9 +299,6 @@ pub(crate) fn holdings(
                 ))
             })?;
         in_adapters = in_adapters.checked_add(position.amount)?;
-        if name == port.adapter {
-            in_port = position.amount;
-        }
     }
     Ok(Holdings {
         in_vault,
@@ -235,7 +308,8 @@ pub(crate) fn holdings(
 }
 
 /// Value of everything the vault holds in port denoms (outside the deployed amount), in the
-/// deposit denom. Zero, with no query, when no port is registered.
+/// deposit denom, at each port's valuation rate (live, else the last good one). Zero, with no
+/// query, when no port is registered; a port holding nothing adds zero without reading a rate.
 pub(crate) fn total_ports_value(
     deps: &Deps<TokenFactoryQuery>,
     env: &Env,
@@ -246,11 +320,9 @@ pub(crate) fn total_ports_value(
         let (_, port) = entry?;
         let units = holdings(deps, env, &port)?.total()?;
         if units.is_zero() {
-            // Still read the rate: a port that can't answer must fail the pool info.
-            port_rate(deps, config, &port)?;
             continue;
         }
-        total = total.checked_add(units.mul_floor(port_rate(deps, config, &port)?))?;
+        total = total.checked_add(units.mul_floor(valuation_rate(deps, config, &port)?))?;
     }
     Ok(total)
 }
@@ -369,7 +441,9 @@ pub(crate) fn register_port(
         entry_enabled: false,
         exit_enabled: false,
     };
-    PORTS.save(deps.storage, denom, &port)?;
+    PORTS.save(deps.storage, denom.clone(), &port)?;
+    // The first last good rate: the port is valued from now on.
+    PORT_RATES.save(deps.storage, denom, &rate.rate)?;
 
     Ok(port_attributes(
         Response::new()
@@ -429,6 +503,7 @@ pub(crate) fn unregister_port(
         });
     }
     PORTS.remove(deps.storage, denom.clone());
+    PORT_RATES.remove(deps.storage, denom.clone());
 
     Ok(Response::new()
         .add_attribute("action", "unregister_port")
@@ -674,6 +749,8 @@ pub(crate) fn withdraw_in_denom(
     };
 
     let deps_ref = deps.as_ref();
+    // Exits need the live rate (the pool value may be using the last good one).
+    port_rate(&deps_ref, config, &port)?;
     let value = query_shares_equivalent_value(&deps_ref, config, shares)?;
     if value.is_zero() {
         return Err(new_generic_error("cannot withdraw zero amount"));

@@ -1,4 +1,4 @@
-use cosmwasm_std::{Addr, StdResult, Storage};
+use cosmwasm_std::{Addr, Decimal, StdResult, Storage};
 
 use cw_storage_plus::{Item, Map};
 use interface::inflow_vault::{
@@ -74,6 +74,10 @@ pub fn get_next_payout_id(storage: &mut dyn Storage) -> StdResult<u64> {
 
 /// Registered ports. PORTS: key(denom) -> PortInfo
 pub const PORTS: Map<String, PortInfo> = Map::new("ports");
+
+/// Each port's last good rate (the last one its adapter answered in an execute path), used to
+/// value the vault's holdings when the live rate fails. PORT_RATES: key(denom) -> rate
+pub const PORT_RATES: Map<String, Decimal> = Map::new("port_rates");
 
 /// Name of the vault's reserve adapter, if any (Cosmos Hub vault only; see `reserve.rs`).
 pub const RESERVE_ADAPTER: Item<String> = Item::new("reserve_adapter");

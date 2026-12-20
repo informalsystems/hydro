@@ -4,7 +4,6 @@ use cosmwasm_std::{Addr, Coin, Decimal, Uint128};
 use cw_multi_test::{error::AnyResult, AppResponse, BankSudo, ContractWrapper, Executor};
 use interface::{
     inflow_adapter::AdapterInterfaceMsg,
-    inflow_control_center::{PoolInfoResponse as CcPoolInfo, QueryMsg as CcQueryMsg},
     inflow_vault::{
         AllocationMode, Config as VaultConfig, ConfigResponse as VaultConfigResponse,
         DeploymentTracking, DryRunDepositInDenomResponse, DryRunWithdrawInDenomResponse,
@@ -602,28 +601,256 @@ fn unregistered_denoms_keep_the_same_tracking_rule() {
     assert!(matches!(contract_error(err), ContractError::NoPort { .. }));
 }
 
-#[test]
-fn a_failing_port_rate_fails_the_pool_info() {
-    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
-    suite.register_port(None);
-    suite.deposit_atom(100_000);
-    suite.set_rate(Decimal::zero());
-
-    let err = suite
+/// The port's last good rate, as the vault stored it.
+fn stored_rate(suite: &Suite) -> Option<Decimal> {
+    suite
         .app
         .wrap()
-        .query_wasm_smart::<CcPoolInfo>(&suite.control_center, &CcQueryMsg::PoolInfo {})
-        .unwrap_err();
-    assert!(err.to_string().contains("rate is zero"), "{err}");
+        .query_wasm_raw(
+            &suite.vault,
+            crate::state::PORT_RATES.key(HATOM.to_string()).to_vec(),
+        )
+        .unwrap()
+        .map(|raw| cosmwasm_std::from_json(raw).unwrap())
+}
 
+/// 500,000 ATOM from `user` (shares 1:1), then 100,000 hATOM entered by `user` at 1.25
+/// (125,000, inside the free band): pool 625,000, 625,000 shares; the port holds the hATOM.
+fn suite_holding_hatom() -> Suite {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    suite.deposit_atom(500_000);
+    suite.register_port(None);
     let user = suite.user.clone();
+    suite.enable_port(Some(&user), 5_000_000);
+    suite
+        .execute(
+            &user,
+            ExecuteMsg::Deposit { on_behalf_of: None },
+            &[Coin::new(100_000u128, HATOM)],
+        )
+        .unwrap();
+    assert_eq!(suite.pool().total_pool_value.u128(), 625_000);
+    suite
+}
+
+#[test]
+fn register_port_stores_the_first_rate() {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    assert_eq!(stored_rate(&suite), None);
+    suite.register_port(None);
+    assert_eq!(stored_rate(&suite), Some(dec("1.25")));
+}
+
+#[test]
+fn a_failing_port_rate_values_the_port_at_its_last_good_rate() {
+    let mut suite = suite_holding_hatom();
+    let user = suite.user.clone();
+    let admin = suite.admin.clone();
+    let shares_denom = suite.shares_denom.clone();
+
+    // The rate rises to 1.30 and an ATOM deposit stores it.
+    suite.set_rate(dec("1.3"));
+    suite.deposit_atom(1_000);
+    assert_eq!(stored_rate(&suite), Some(dec("1.3")));
+
+    // hATOM's rate starts failing (stand-in: rate 0, which the port adapter refuses).
+    suite.set_rate(Decimal::zero());
+
+    // The pool is valued at the stored rate: 501,000 ATOM + 100,000 x 1.30.
+    let pool = suite.pool();
+    assert_eq!(pool.total_pool_value.u128(), 631_000);
+
+    // ATOM deposit: works, priced on that pool value.
+    let supply = pool.total_shares_issued.u128();
+    let before = suite.balance(&user, &shares_denom);
+    suite.deposit_atom(10_000);
+    let minted = suite.balance(&user, &shares_denom) - before;
+    assert_eq!(minted, 10_000 * supply / 631_000);
+    assert_eq!(suite.pool().total_pool_value.u128(), 641_000);
+
+    // ATOM withdrawal: works, paid at the same share price.
+    let pool = suite.pool();
+    let atom_before = suite.balance(&user, ATOM);
+    suite
+        .execute(
+            &user,
+            ExecuteMsg::Withdraw { on_behalf_of: None },
+            &[Coin::new(10_000u128, shares_denom.as_str())],
+        )
+        .unwrap();
+    assert_eq!(
+        suite.balance(&user, ATOM) - atom_before,
+        10_000 * pool.total_pool_value.u128() / pool.total_shares_issued.u128()
+    );
+
+    // A queued ATOM withdrawal and its cancellation: work. The liquid ATOM is deployed first.
+    let liquid = suite.balance(&suite.vault.clone(), ATOM);
+    suite
+        .execute(
+            &admin,
+            ExecuteMsg::WithdrawForDeployment {
+                amount: Uint128::new(liquid),
+            },
+            &[],
+        )
+        .unwrap();
+    let res = suite
+        .execute(
+            &user,
+            ExecuteMsg::Withdraw { on_behalf_of: None },
+            &[Coin::new(5_000u128, shares_denom.as_str())],
+        )
+        .unwrap();
+    let id: u64 = res
+        .events
+        .iter()
+        .flat_map(|e| e.attributes.iter())
+        .find(|a| a.key == "withdrawal_id")
+        .unwrap()
+        .value
+        .parse()
+        .unwrap();
+    suite
+        .execute(
+            &user,
+            ExecuteMsg::CancelWithdrawal {
+                withdrawal_ids: vec![id],
+            },
+            &[],
+        )
+        .unwrap();
+    suite
+        .execute(
+            &admin,
+            ExecuteMsg::DepositFromDeployment {},
+            &[Coin::new(liquid, ATOM)],
+        )
+        .unwrap();
+
+    // hATOM entries and exits: refused.
     assert!(suite
         .execute(
             &user,
             ExecuteMsg::Deposit { on_behalf_of: None },
-            &[Coin::new(1_000u128, ATOM)],
+            &[Coin::new(1_000u128, HATOM)],
         )
         .is_err());
+    let err = suite
+        .execute(
+            &user,
+            ExecuteMsg::WithdrawInDenom {
+                denom: HATOM.to_string(),
+                on_behalf_of: None,
+            },
+            &[Coin::new(1_000u128, shares_denom.as_str())],
+        )
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("rate is zero"), "{err:#}");
+
+    // Deployment in hATOM out of the vault: refused (it is valued at the live rate). Pulling the
+    // hATOM from the port to the vault needs no rate, and the pool value doesn't move.
+    suite
+        .execute(
+            &admin,
+            ExecuteMsg::WithdrawFromAdapterInDenom {
+                adapter_name: PORT_ADAPTER.to_string(),
+                denom: HATOM.to_string(),
+                amount: Uint128::new(10_000),
+            },
+            &[],
+        )
+        .unwrap();
+    let value = suite.pool().total_pool_value.u128();
+    assert!(suite
+        .execute(
+            &admin,
+            ExecuteMsg::WithdrawForDeploymentInDenom {
+                denom: HATOM.to_string(),
+                amount: Uint128::new(10_000),
+            },
+            &[],
+        )
+        .is_err());
+    assert_eq!(stored_rate(&suite), Some(dec("1.3")));
+
+    // The rate answers again: the next ATOM deposit stores it, and hATOM moves again.
+    suite.set_rate(dec("1.35"));
+    suite.deposit_atom(1_000);
+    assert_eq!(stored_rate(&suite), Some(dec("1.35")));
+    assert_eq!(
+        suite.pool().total_pool_value.u128(),
+        value + 1_000 + 100_000 * 5 / 100
+    );
+    suite
+        .execute(
+            &user,
+            ExecuteMsg::Deposit { on_behalf_of: None },
+            &[Coin::new(1_000u128, HATOM)],
+        )
+        .unwrap();
+    suite
+        .execute(
+            &user,
+            ExecuteMsg::WithdrawInDenom {
+                denom: HATOM.to_string(),
+                on_behalf_of: None,
+            },
+            &[Coin::new(1_000u128, shares_denom.as_str())],
+        )
+        .unwrap();
+    suite
+        .execute(
+            &admin,
+            ExecuteMsg::WithdrawForDeploymentInDenom {
+                denom: HATOM.to_string(),
+                amount: Uint128::new(10_000),
+            },
+            &[],
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_port_holding_nothing_reads_no_rate() {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    suite.register_port(None);
+    suite.deposit_atom(100_000);
+    suite.set_rate(Decimal::zero());
+    assert_eq!(suite.pool().total_pool_value.u128(), 100_000);
+    suite.deposit_atom(1_000);
+    assert_eq!(stored_rate(&suite), Some(dec("1.25")));
+}
+
+#[test]
+fn the_port_is_valued_from_its_bank_balance_not_its_position_answer() {
+    let mut suite = suite_holding_hatom();
+    let admin = suite.admin.clone();
+    let port = suite.port.clone();
+    let vault = suite.vault.clone();
+    // The port adapter stops answering a position for the vault: the valuation reads the
+    // port adapter's balance itself, so nothing moves and the ATOM paths keep working.
+    suite
+        .app
+        .execute_contract(
+            admin,
+            port,
+            &hatom_port_adapter_cosmoshub::msg::ExecuteMsg::StandardAction(
+                AdapterInterfaceMsg::UnregisterDepositor {
+                    depositor_address: vault.to_string(),
+                },
+            ),
+            &[],
+        )
+        .unwrap();
+    assert_eq!(suite.pool().total_pool_value.u128(), 625_000);
+    let holdings: PortHoldingsResponse = suite
+        .query(QueryMsg::PortHoldings {
+            denom: HATOM.to_string(),
+        })
+        .unwrap();
+    assert_eq!(holdings.in_port.u128(), 100_000);
+    suite.deposit_atom(1_000);
+    assert_eq!(suite.pool().total_pool_value.u128(), 626_000);
 }
 
 #[test]
