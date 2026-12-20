@@ -437,6 +437,7 @@ fn execute_update_fee_curve(
     Ok(Response::new()
         .add_attribute("action", "update_fee_curve")
         .add_attribute("sender", info.sender)
+        .add_attribute("reference", fee_curve.reference)
         .add_attribute("target", fee_curve.target.to_string())
         .add_attribute("band", fee_curve.band.to_string())
         .add_attribute("slope", fee_curve.slope.to_string())
@@ -558,11 +559,13 @@ fn query_port(
             base_denom: config.base_denom.clone(),
             rate,
         }),
+        // The fee is measured against the curve's `reference`, not the vault's pool value:
+        // `pool_value` is not used (an entrant could move it within its transaction).
         PortInterfaceQueryMsg::QuoteEntry {
             amount,
             held,
-            pool_value,
-        } => to_json_binary(&quote_entry(config, rate, amount, held, pool_value)?),
+            pool_value: _,
+        } => to_json_binary(&quote_entry(config, rate, amount, held)?),
         PortInterfaceQueryMsg::QuoteExit { value, .. } => {
             let port_held = hatom_balance(deps, &env.contract.address, config)?;
             to_json_binary(&quote_exit(deps, config, rate, port_held, value)?)
@@ -574,22 +577,18 @@ fn query_port(
     }
 }
 
-/// Entry worth `amount × rate`, less the curve's fee for moving the vault's hATOM share from
-/// `held / pool_value` to `(held + amount) / (pool_value + value)`. Values rounded down, the fee
-/// up (in favor of the vault's holders).
+/// Entry worth `amount × rate`, less the curve's fee for moving the vault's hATOM value from
+/// `held × rate` to `(held + amount) × rate`, measured against the curve's `reference`. Values
+/// rounded down, the fee up (in favor of the vault's holders).
 pub fn quote_entry(
     config: &Config,
     rate: Decimal,
     amount: Uint128,
     held: Uint128,
-    pool_value: Uint128,
 ) -> StdResult<QuoteEntryResponse> {
     let gross = amount.mul_floor(rate);
     let held_value = held.mul_floor(rate);
-    let fee = config
-        .fee_curve
-        .entry_fee(gross, held_value, pool_value)?
-        .min(gross);
+    let fee = config.fee_curve.entry_fee(gross, held_value)?.min(gross);
     Ok(QuoteEntryResponse {
         value: gross - fee,
         fee,

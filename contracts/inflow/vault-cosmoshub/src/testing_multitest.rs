@@ -1,7 +1,7 @@
 //! Integration tests in cw-multi-test, on the harness in `multitest`.
 
 use cosmwasm_std::{Addr, Coin, Decimal, Uint128};
-use cw_multi_test::{error::AnyResult, AppResponse, ContractWrapper, Executor};
+use cw_multi_test::{error::AnyResult, AppResponse, BankSudo, ContractWrapper, Executor};
 use interface::{
     inflow_adapter::AdapterInterfaceMsg,
     inflow_control_center::{PoolInfoResponse as CcPoolInfo, QueryMsg as CcQueryMsg},
@@ -417,21 +417,21 @@ fn entry_fee_above_the_band() {
     suite.register_port(None);
     suite.enable_port(Some(&suite.user.clone()), 5_000_000);
     suite.deposit_atom(100_000);
+    suite.set_fee_reference(100_000);
 
-    // The share goes from 0 to 50,000 / 150,000 = 1/3 as the value enters. The marginal fee is
-    // 0 up to 15%, then 0.5 x (s - 15%) up to the 5% cap at 25%. Integrated over the value
-    // entering (s(x) = x / (100,000 + x)): 1,241.8 (checked numerically), charged 1,243 (each
-    // part rounded up, against the entrant).
+    // The hATOM held goes from 0 to 50,000, i.e. 0 to 50% of the 100,000 reference. The
+    // marginal fee is 0 up to 15%, then 0.5 x (s - 15%) up to the 5% cap at 25%: 0 on the first
+    // 15,000, 2.5% on average on the next 10,000 (250), 5% on the last 25,000 (1,250).
     let dry: DryRunDepositInDenomResponse = suite
         .query(QueryMsg::DryRunDepositInDenom {
             denom: HATOM.to_string(),
             amount: Uint128::new(50_000),
         })
         .unwrap();
-    assert_eq!(dry.fee.u128(), 1_243);
-    assert_eq!(dry.value.u128(), 48_757);
+    assert_eq!(dry.fee.u128(), 1_500);
+    assert_eq!(dry.value.u128(), 48_500);
     // The fee stays with the holders: the new shares are priced on the net value.
-    assert_eq!(dry.shares.u128(), 48_757);
+    assert_eq!(dry.shares.u128(), 48_500);
 
     let user = suite.user.clone();
     suite
@@ -443,7 +443,7 @@ fn entry_fee_above_the_band() {
         .unwrap();
     let pool = suite.pool();
     assert_eq!(pool.total_pool_value.u128(), 150_000);
-    assert_eq!(pool.total_shares_issued.u128(), 148_757);
+    assert_eq!(pool.total_shares_issued.u128(), 148_500);
 }
 
 #[test]
@@ -1400,4 +1400,138 @@ fn migration_from_the_deployed_version_adds_no_port_and_no_reserve() {
             code_id
         )
         .is_err());
+}
+
+// ========== ENTRY FEE AGAINST THE REFERENCE (audit M-1) ==========
+
+fn mint(suite: &mut Suite, to: &Addr, amount: u128, denom: &str) {
+    suite
+        .app
+        .sudo(
+            BankSudo::Mint {
+                to_address: to.to_string(),
+                amount: vec![Coin::new(amount, denom)],
+            }
+            .into(),
+        )
+        .unwrap();
+}
+
+fn attr_u128(res: &AppResponse, key: &str) -> u128 {
+    res.events
+        .iter()
+        .flat_map(|e| e.attributes.iter())
+        .find(|a| a.key == key)
+        .unwrap_or_else(|| panic!("no {key} attribute"))
+        .value
+        .parse()
+        .unwrap()
+}
+
+/// Pool of 500,000 ATOM (shares 1:1), port at 1.25 with `entrant` as the allowed depositor,
+/// fee curve reference 500,000 (target 10%, band 5%, slope 0.5, max fee 5%), and 200,000
+/// hATOM for the entrant.
+fn fee_suite() -> (Suite, Addr) {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    suite.deposit_atom(500_000);
+    suite.register_port(None);
+    let entrant = suite.app.api().addr_make("entrant");
+    suite.enable_port(Some(&entrant), 5_000_000);
+    suite.set_fee_reference(500_000);
+    mint(&mut suite, &entrant, 200_000, HATOM);
+    (suite, entrant)
+}
+
+/// hATOM entry: (fee, shares minted).
+fn hatom_entry(suite: &mut Suite, entrant: &Addr, amount: u128) -> (u128, u128) {
+    let res = suite
+        .execute(
+            entrant,
+            ExecuteMsg::Deposit { on_behalf_of: None },
+            &[Coin::new(amount, HATOM)],
+        )
+        .unwrap();
+    (
+        attr_u128(&res, "fee"),
+        attr_u128(&res, "vault_shares_minted"),
+    )
+}
+
+/// 200,000 hATOM = 250,000: the held value goes from 0 to 50% of the reference. Free up to
+/// 75,000, 2.5% on average up to 125,000 (1,250), 5% above (6,250).
+const HONEST_FEE: u128 = 7_500;
+const HONEST_SHARES: u128 = 242_500;
+
+#[test]
+fn entry_fee_is_the_same_when_wrapped_in_an_atom_deposit_and_withdrawal() {
+    let (mut honest, entrant) = fee_suite();
+    assert_eq!(
+        hatom_entry(&mut honest, &entrant, 200_000),
+        (HONEST_FEE, HONEST_SHARES)
+    );
+
+    // The audit's scenario: 920,000 ATOM deposited first (pool 1,420,000), the entry, then the
+    // ATOM withdrawn in the same transaction. The fee no longer depends on the pool value.
+    let (mut s, entrant) = fee_suite();
+    mint(&mut s, &entrant, 920_000, ATOM);
+    s.execute(
+        &entrant,
+        ExecuteMsg::Deposit { on_behalf_of: None },
+        &[Coin::new(920_000u128, ATOM)],
+    )
+    .unwrap();
+    let shares_denom = s.shares_denom.clone();
+    let free_shares = s.balance(&entrant, &shares_denom);
+    assert_eq!(
+        hatom_entry(&mut s, &entrant, 200_000),
+        (HONEST_FEE, HONEST_SHARES)
+    );
+    s.execute(
+        &entrant,
+        ExecuteMsg::Withdraw { on_behalf_of: None },
+        &[Coin::new(free_shares, shares_denom.as_str())],
+    )
+    .unwrap();
+    // The fee went to the holders at the time of the entry, the temporary shares included:
+    // 920,000 x 1,670,000 / 1,662,500 = 924,150. Not changed by the curve (see the report).
+    assert_eq!(s.balance(&entrant, ATOM), 924_150);
+}
+
+#[test]
+fn a_third_party_atom_deposit_around_an_entry_does_not_change_its_fee() {
+    let (mut s, entrant) = fee_suite();
+    let third = s.app.api().addr_make("third");
+    mint(&mut s, &third, 1_000_000, ATOM);
+    s.execute(
+        &third,
+        ExecuteMsg::Deposit { on_behalf_of: None },
+        &[Coin::new(1_000_000u128, ATOM)],
+    )
+    .unwrap();
+    // Same fee and same shares as without the third party's deposit (the share price is
+    // unchanged by an ATOM deposit).
+    assert_eq!(
+        hatom_entry(&mut s, &entrant, 200_000),
+        (HONEST_FEE, HONEST_SHARES)
+    );
+    let shares_denom = s.shares_denom.clone();
+    s.execute(
+        &third,
+        ExecuteMsg::Withdraw { on_behalf_of: None },
+        &[Coin::new(1_000_000u128, shares_denom.as_str())],
+    )
+    .unwrap();
+    // As any holder at the time of the entry, it receives its pro-rata part of the fee:
+    // 1,000,000 x 1,750,000 / 1,742,500 = 1,004,304.
+    assert_eq!(s.balance(&third, ATOM), 1_004_304);
+}
+
+#[test]
+fn a_split_entry_pays_the_same_fee() {
+    let (mut s, entrant) = fee_suite();
+    // 0 -> 125,000 held: 1,250; 125,000 -> 250,000: 6,250.
+    let (fee_1, _) = hatom_entry(&mut s, &entrant, 100_000);
+    let (fee_2, _) = hatom_entry(&mut s, &entrant, 100_000);
+    assert_eq!((fee_1, fee_2), (1_250, 6_250));
+    assert_eq!(fee_1 + fee_2, HONEST_FEE);
 }

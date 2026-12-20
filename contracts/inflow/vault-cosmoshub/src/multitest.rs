@@ -311,8 +311,10 @@ pub struct Suite {
 pub const PORT_ADAPTER: &str = "hatom-port";
 pub const TRACKED_ADAPTER: &str = "tracked-venue";
 
+/// The spec's placeholder curve, against a reference of 1,000,000 uatom.
 pub fn fee_curve() -> FeeCurve {
     FeeCurve {
+        reference: Uint128::new(1_000_000),
         target: Decimal::percent(10),
         band: Decimal::percent(5),
         slope: Decimal::percent(50),
@@ -618,6 +620,27 @@ impl Suite {
         let hatom = self.hatom.clone();
         self.app
             .execute_contract(admin, hatom, &mock_hatom::ExecuteMsg::SetRate { rate }, &[])
+            .unwrap();
+    }
+
+    /// Sets the port adapter's fee curve reference (the rest of `fee_curve()` unchanged).
+    pub fn set_fee_reference(&mut self, reference: u128) {
+        let admin = self.admin.clone();
+        let port = self.port.clone();
+        self.app
+            .execute_contract(
+                admin,
+                port,
+                &hatom_port_adapter_cosmoshub::msg::ExecuteMsg::CustomAction(
+                    hatom_port_adapter_cosmoshub::msg::HatomPortAdapterMsg::UpdateFeeCurve {
+                        fee_curve: FeeCurve {
+                            reference: Uint128::new(reference),
+                            ..fee_curve()
+                        },
+                    },
+                ),
+                &[],
+            )
             .unwrap();
     }
 

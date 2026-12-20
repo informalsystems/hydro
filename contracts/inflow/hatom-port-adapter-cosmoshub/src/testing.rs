@@ -31,6 +31,7 @@ fn dec(s: &str) -> Decimal {
 
 fn curve() -> FeeCurve {
     FeeCurve {
+        reference: Uint128::new(1_000_000),
         target: Decimal::percent(10),
         band: Decimal::percent(5),
         slope: Decimal::percent(50),
@@ -162,16 +163,20 @@ impl Ctx {
 
 // ========== FEE CURVE ==========
 
+fn fee(c: &FeeCurve, entry: u128, held: u128) -> u128 {
+    c.entry_fee(Uint128::new(entry), Uint128::new(held))
+        .unwrap()
+        .u128()
+}
+
 #[test]
 fn fee_is_zero_within_the_band() {
     let c = curve();
     assert_eq!(c.marginal(Decimal::percent(15)), Decimal::zero());
-    // 10,000 into a 100,000 pool holding 0: share after 10,000 / 110,000 < 15%.
-    assert_eq!(
-        c.entry_fee(Uint128::new(10_000), Uint128::zero(), Uint128::new(100_000))
-            .unwrap(),
-        Uint128::zero()
-    );
+    // Reference 1,000,000: up to 150,000 held (15%) is free.
+    assert_eq!(fee(&c, 100_000, 0), 0);
+    assert_eq!(fee(&c, 150_000, 0), 0);
+    assert_eq!(fee(&c, 50_000, 100_000), 0);
 }
 
 #[test]
@@ -180,59 +185,62 @@ fn fee_rises_above_the_band_and_is_capped() {
     assert_eq!(c.marginal(Decimal::percent(20)), Decimal::permille(25));
     assert_eq!(c.marginal(Decimal::percent(25)), Decimal::percent(5));
     assert_eq!(c.marginal(Decimal::percent(90)), Decimal::percent(5));
-    // Fully in the capped part (share 30% -> ~31%): exactly the cap.
-    assert_eq!(
-        c.entry_fee(
-            Uint128::new(10_000),
-            Uint128::new(300_000),
-            Uint128::new(1_000_000)
-        )
-        .unwrap(),
-        Uint128::new(500)
-    );
+    // Ramp from 150,000 to 250,000 held: the marginal fee goes from 0 to 5% linearly, so the
+    // fee is 100,000 x 2.5% = 2,500.
+    assert_eq!(fee(&c, 250_000, 0), 2_500);
+    // Then 5% of everything above 250,000.
+    assert_eq!(fee(&c, 400_000, 0), 2_500 + 7_500);
+    // Fully in the capped part (300,000 held): exactly the cap.
+    assert_eq!(fee(&c, 10_000, 300_000), 500);
+}
+
+#[test]
+fn fee_is_measured_against_the_reference() {
+    // The same entry is free against a reference twice as large (12.5% < 15%).
+    let mut c = curve();
+    c.reference = Uint128::new(2_000_000);
+    assert_eq!(fee(&c, 250_000, 0), 0);
+    // And the ramp scales with it: 300,000 to 500,000 held, 2.5% on average.
+    assert_eq!(fee(&c, 500_000, 0), 5_000);
 }
 
 #[test]
 fn fee_does_not_depend_on_how_an_entry_is_split() {
     let c = curve();
-    let pool = Uint128::new(1_000_000);
-    let whole = c
-        .entry_fee(Uint128::new(400_000), Uint128::new(100_000), pool)
-        .unwrap();
-    let mut held = Uint128::new(100_000);
-    let mut pool_now = pool;
-    let mut split = Uint128::zero();
+    // 100,000 -> 500,000 held: ramp 150,000-250,000 (2,500), then 250,000 at 5% (12,500).
+    let whole = fee(&c, 400_000, 100_000);
+    assert_eq!(whole, 15_000);
+    let mut held = 100_000;
+    let mut split = 0;
     for _ in 0..4 {
-        let part = Uint128::new(100_000);
-        split += c.entry_fee(part, held, pool_now).unwrap();
-        held += part;
-        pool_now += part;
+        split += fee(&c, 100_000, held);
+        held += 100_000;
     }
-    // Equal up to rounding (one unit per part) and the quadrature's error.
-    let diff = whole.abs_diff(split);
-    assert!(diff <= Uint128::new(4), "{whole} vs {split}");
+    assert_eq!(split, whole);
+
+    // Uneven parts: equal up to rounding (each part rounds up at most two pieces).
+    let parts = [1u128, 33_333, 77_777, 12_345, 99_999, 176_545];
+    assert_eq!(parts.iter().sum::<u128>(), 400_000);
+    let mut held = 100_000;
+    let mut split = 0;
+    for part in parts {
+        split += fee(&c, part, held);
+        held += part;
+    }
+    assert!(
+        split >= whole && split - whole <= 2 * parts.len() as u128,
+        "{whole} vs {split}"
+    );
 }
 
 #[test]
 fn tiny_entries_use_the_marginal_fee() {
     let c = curve();
     // Already at 30% (marginal fee 5%): one unit pays a 5% fee, rounded up to 1.
-    let fee = c
-        .entry_fee(
-            Uint128::new(1),
-            Uint128::new(300_000),
-            Uint128::new(1_000_000),
-        )
-        .unwrap();
-    assert_eq!(fee, Uint128::one());
-    let fee = c
-        .entry_fee(
-            Uint128::new(1_000),
-            Uint128::new(300_000_000),
-            Uint128::new(1_000_000_000),
-        )
-        .unwrap();
-    assert_eq!(fee, Uint128::new(50));
+    assert_eq!(fee(&c, 1, 300_000), 1);
+    assert_eq!(fee(&c, 1_000, 300_000_000), 50);
+    // On the ramp, at 20% (marginal 2.5%): 1,000 pays 25 and a fraction, rounded up.
+    assert_eq!(fee(&c, 1_000, 200_000), 26);
 }
 
 #[test]
@@ -243,6 +251,25 @@ fn invalid_curves_are_refused() {
     let mut c = curve();
     c.max_fee = Decimal::one();
     assert!(c.validate().is_err());
+    let mut c = curve();
+    c.reference = Uint128::zero();
+    assert!(c.validate().is_err());
+}
+
+#[test]
+fn quote_entry_ignores_the_pool_value() {
+    let ctx = Ctx::new("1.25", Decimal::zero());
+    // 200,000 hATOM at 1.25 = 250,000 into a vault holding none: 2,500 of fee, whatever the
+    // pool value the vault passes.
+    for pool_value in [500_000u128, 1_420_000, 100_000_000] {
+        let quote: QuoteEntryResponse = ctx.port_query(PortInterfaceQueryMsg::QuoteEntry {
+            amount: Uint128::new(200_000),
+            held: Uint128::zero(),
+            pool_value: Uint128::new(pool_value),
+        });
+        assert_eq!(quote.fee, Uint128::new(2_500));
+        assert_eq!(quote.value, Uint128::new(247_500));
+    }
 }
 
 // ========== QUERIES ==========

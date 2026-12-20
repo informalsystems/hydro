@@ -243,6 +243,7 @@
       "required": [
         "band",
         "max_fee",
+        "reference",
         "slope",
         "target"
       ],
@@ -263,6 +264,14 @@
             }
           ]
         },
+        "reference": {
+          "description": "Value the hATOM held is measured against, in the base denom (the vault's deposit denom), like the values the fee is computed on. `target` and `band` are fractions of it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
         "slope": {
           "description": "Marginal fee per unit of share above `target + band` (e.g. 0.5: 5% fee at 10 points over).",
           "allOf": [
@@ -272,7 +281,7 @@
           ]
         },
         "target": {
-          "description": "Target share of the vault's value held in the port denom.",
+          "description": "Target share of `reference` held in the port denom.",
           "allOf": [
             {
               "$ref": "#/definitions/Decimal"

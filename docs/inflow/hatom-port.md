@@ -79,7 +79,8 @@ A port adapter implements the standard adapter interface (`standard_action` / `s
 
 `held` is the vault's whole holding of the denom before the operation (vault balance + adapters), `pool_value` the
 control center's total pool value. The vault passes them so the curve is a pure function of its inputs and the
-vault's own hATOM counts in the band. The design doc's separate `Position {}` is dropped: the vault values
+vault's own hATOM counts in the band. The hATOM port does not use `pool_value` (its fee is measured against an
+admin-set reference, section 6); the field stays in the interface for other ports. The design doc's separate `Position {}` is dropped: the vault values
 `DepositorPosition { denom }` with the same `Rate`, so one rate is used for quotes and valuation.
 
 ## 4. Routing (vault)
@@ -120,14 +121,22 @@ depositor, the vault), `standard_action` / `standard_query` with hATOM-only depo
 - **Rate:** the live hATOM `rate {}` (`exchange_rate`, `Decimal256` to `Decimal`). Not the h-token info provider's
   `RatioToBaseToken`, which is frozen per Hydro round. hATOM's rate never decreases and its rewards are released over
   at least 3.5 hours, so a live read can't be front-run around a compound.
-- **Fee curve** (shares of the pool value, `s = held × rate / pool_value`): entry fee 0 while the share after the
-  entry is at most `target + band`; above it the marginal fee rises linearly, `slope × (s − target − band)`, capped at
-  `max_fee`, and the fee charged is the marginal fee integrated over the value entering (share after `x` entered:
-  `(held + x) / (pool + x)`): exact on the free and capped parts, composite Simpson's rule on the ramp, rounded up.
-  Splitting an entry pays the same up to rounding. (A first version averaged over the share range; that undercharged
-  one large entry by about 10% against the same entry split, so it was replaced.) Exit fee: see D2.
-  The admins change it with `custom_action: { update_fee_curve: { fee_curve } }`; it is read back in
-  `standard_query: { config: {} }`.
+- **Fee curve** (shares of an admin-set `reference`, `s = held × rate / reference`): entry fee 0 while the share
+  after the entry is at most `target + band`; above it the marginal fee rises linearly, `slope × (s − target − band)`,
+  capped at `max_fee`, and the fee charged is the marginal fee integrated over the value entering (share after `x`
+  entered: `(held + x) / reference`). `s` is linear in `x`, so the integral is exact (0, a linear ramp, then `max_fee`
+  per unit), rounded up. Splitting an entry pays the same up to rounding (at most two units per part).
+  `reference` is a value in the base denom (uatom, like `held × rate`), `> 0`; `target`, `band`, `slope` and
+  `max_fee` keep their meaning as fractions of it. The admins set it to the pool size they want the hATOM share
+  measured against, and update it with the curve as the pool grows.
+  Why not the pool value (the first version, audit M-1 of 2026-12-19): the share was `(held + x) / (pool + x)` from
+  the spot pool value, so an entrant could deposit ATOM just before its entry and withdraw it just after, in the
+  same transaction, and pay no fee (and a third party could lower someone else's fee the same way). The reference
+  moves only by an admin message. The vault still passes `pool_value` in `QuoteEntry`; the port ignores it.
+  The fee itself still goes to whoever holds shares at the entry, as any gain of the pool: an ATOM deposit held
+  only around an entry receives its pro-rata part of that entry's fee.
+  The admins change the curve with `custom_action: { update_fee_curve: { fee_curve } }`; it is read back in
+  `standard_query: { config: {} }`. Exit fee: see D2.
 - **Release:** pays from the hATOM it holds; for the shortfall it calls `MintFromNative { recipient: self, min_out:
   shortfall }` with the ATOM attached, then sends `amount` to the recipient. Any surplus from the mint stays in the
   port (counted in the vault's value). `QuoteExit` sizes `base_needed` with hATOM's `SimulateMintNative`, so the

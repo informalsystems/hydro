@@ -5,6 +5,7 @@
 */
 
 export type Decimal = string;
+export type Uint128 = string;
 export interface InstantiateMsg {
   admins: string[];
   depositor?: string | null;
@@ -14,6 +15,7 @@ export interface InstantiateMsg {
 export interface FeeCurve {
   band: Decimal;
   max_fee: Decimal;
+  reference: Uint128;
   slope: Decimal;
   target: Decimal;
 }
@@ -53,7 +55,6 @@ export type AdapterInterfaceMsg = {
     admin_address: string;
   };
 };
-export type Uint128 = string;
 export type Binary = string;
 export type PortInterfaceMsg = {
   release: {
