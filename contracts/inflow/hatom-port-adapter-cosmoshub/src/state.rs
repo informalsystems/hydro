@@ -1,8 +1,8 @@
 use cosmwasm_schema::cw_serde;
-use cosmwasm_std::Addr;
+use cosmwasm_std::{Addr, Timestamp};
 use cw_storage_plus::{Item, Map};
 
-use crate::fee::FeeCurve;
+use crate::fee::{FeeCurve, ReferenceLimits};
 
 #[cw_serde]
 pub struct Config {
@@ -14,6 +14,14 @@ pub struct Config {
     pub fee_curve: FeeCurve,
     /// Receives the vault shares minted for each entry fee (see `QuoteEntryResponse`).
     pub fee_recipient: Addr,
+    /// May update the curve's `reference`, and nothing else, within `reference_limits`. Set by
+    /// the admins; none means only the admins change `reference`.
+    pub operator: Option<Addr>,
+    /// Limits on the operator's updates of `reference`. Set by the admins.
+    pub reference_limits: ReferenceLimits,
+    /// Time of the last operator update of `reference`; none before the first. Kept when the
+    /// admins replace the operator or update the fee curve.
+    pub last_reference_update: Option<Timestamp>,
 }
 
 /// Depositor information: no capabilities, the registered depositor can withdraw.

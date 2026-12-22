@@ -1229,6 +1229,11 @@ fn reserve_is_excluded_from_the_pool_value() {
                 hatom_contract: suite.hatom.to_string(),
                 fee_curve: fee_curve(),
                 fee_recipient: suite.fee_recipient.to_string(),
+                operator: None,
+                reference_limits: hatom_port_adapter_cosmoshub::fee::ReferenceLimits {
+                    max_step: Decimal::percent(25),
+                    min_interval_seconds: 86_400,
+                },
             },
             &[],
             "spare",

@@ -148,24 +148,27 @@ Self-contained like the other Hub adapters (skip, cctp, ibc-eureka): its own adm
 depositor, the vault), `standard_action` / `standard_query` with hATOM-only deposits and withdrawals, plus:
 
 - **Config:** `hatom_contract`, `hatom_denom`, `base_denom` (read from the hATOM `Config` at instantiate, so no
-  constants are duplicated), the fee curve `{ reference, target, band, slope, max_fee }`, the fee recipient. The hATOM query
+  constants are duplicated), the fee curve `{ reference, target, band, slope, max_fee }`, the fee recipient, the
+  optional `operator`, the `reference_limits` `{ max_step, min_interval_seconds }` and `last_reference_update`
+  (see "Who updates the curve" below). The hATOM query
   and response types (`Rate`, `RateResponse`, `SimulateMintNative`, `MintFromNative`) move from
   `h-token-info-provider/src/query.rs` into `packages/interface` and are shared by both contracts.
 - **Rate:** the live hATOM `rate {}` (`exchange_rate`, `Decimal256` to `Decimal`). Not the h-token info provider's
   `RatioToBaseToken`, which is frozen per Hydro round. hATOM's rate never decreases and its rewards are released over
   at least 3.5 hours, so a live read can't be front-run around a compound.
-- **Fee curve** (shares of an admin-set `reference`, `s = held × rate / reference`): entry fee 0 while the share
+- **Fee curve** (shares of a `reference` set by the admins and the operator, `s = held × rate / reference`): entry fee 0 while the share
   after the entry is at most `target + band`; above it the marginal fee rises linearly, `slope × (s − target − band)`,
   capped at `max_fee`, and the fee charged is the marginal fee integrated over the value entering (share after `x`
   entered: `(held + x) / reference`). `s` is linear in `x`, so the integral is exact (0, a linear ramp, then `max_fee`
   per unit), rounded up. Splitting an entry pays the same up to rounding (at most two units per part).
   `reference` is a value in the base denom (uatom, like `held × rate`), `> 0`; `target`, `band`, `slope` and
-  `max_fee` keep their meaning as fractions of it. The admins set it to the pool size they want the hATOM share
-  measured against, and update it with the curve as the pool grows.
+  `max_fee` keep their meaning as fractions of it. It is the pool size the hATOM share is measured against; the
+  operator keeps it in step with the vault's size, within the limits the admins set (below).
   Why not the pool value (the first version, audit M-1 of 2026-12-19): the share was `(held + x) / (pool + x)` from
   the spot pool value, so an entrant could deposit ATOM just before its entry and withdraw it just after, in the
   same transaction, and pay no fee (and a third party could lower someone else's fee the same way). The reference
-  moves only by an admin message. The vault still passes `pool_value` in `QuoteEntry`; the port ignores it.
+  moves only by an admin or operator message, and an operator update moves it by at most `max_step` and at most
+  once per `min_interval_seconds`. The vault still passes `pool_value` in `QuoteEntry`; the port ignores it.
 - **Fee recipient** (2026-12-20, audit M-1, option A): the fee goes to a fee recipient, not to whoever holds shares
   at the entry. With the fee left in the pool, an ATOM deposit held only around an entry received its pro-rata part
   of that entry's fee, so a large enough temporary deposit took back most of the entrant's own fee, or of someone
@@ -178,8 +181,29 @@ depositor, the vault), `standard_action` / `standard_query` with hATOM-only depo
   passed to the vault in every `QuoteEntry` answer (`fee_recipient`, a field of the shared port interface), which
   the vault validates. No shares are minted to it when the fee is 0. Events: `deposit_in_denom` gains
   `fee_recipient` and `fee_shares_minted`. `DryRunDepositInDenom`'s `shares` are the entrant's.
-- The admins change the curve with `custom_action: { update_fee_curve: { fee_curve } }`; curve and recipient are
-  read back in `standard_query: { config: {} }`. Exit fee: see D2.
+- **Who updates the curve** (2026-12-22). The admins (the Committee) change the whole curve, `reference` included,
+  with `custom_action: { update_fee_curve: { fee_curve } }`, at any time and by any amount. An `operator` changes
+  `reference` only, with `custom_action: { update_reference: { reference } }`, so it can follow the vault's size
+  without a Committee proposal each time; `target`, `band`, `slope`, `max_fee` and the fee recipient stay
+  admin-only. The operator's update is refused when:
+  - the new value is outside `current × (1 − max_step)` to `current × (1 + max_step)`, inclusive, where `current`
+    is the stored `reference` at the time of the call, whoever set it. In whole units of the base unit of the bond
+    denom: the lower bound is rounded up, the upper bound down;
+  - less than `min_interval_seconds` has passed since the operator's last update of `reference`
+    (`last_reference_update`); the first operator update has no wait;
+  - the new value is 0.
+
+  The admins set the operator with `custom_action: { update_operator: { operator } }` (optional at instantiate;
+  `null` clears it, and then only the admins change `reference`), and the limits with
+  `custom_action: { update_reference_limits: { reference_limits: { max_step, min_interval_seconds } } }`
+  (required at instantiate; `0 < max_step < 1`; `min_interval_seconds` has no lower bound, 0 turns off the wait:
+  the limits are the Committee's choice; the team's values are 0.25 and 86400). An admin `update_fee_curve`
+  is subject to neither limit and does not change `last_reference_update`. The interval belongs to the role: when
+  the admins replace the operator, `last_reference_update` is kept, so the new operator waits for the rest of it.
+  Events: `update_operator` (`operator`, or `none`), `update_reference_limits` (`max_step`,
+  `min_interval_seconds`), `update_reference` (`previous_reference`, `reference`, `updated_at` in seconds).
+- The curve, the recipient, the operator, the limits and `last_reference_update` are read back in
+  `standard_query: { config: {} }`. Exit fee: see D2.
 - **Release:** pays from the hATOM it holds; for the shortfall it calls `MintFromNative { recipient: self, min_out:
   shortfall }` with the ATOM attached, then sends `amount` to the recipient. Any surplus from the mint stays in the
   port (counted in the vault's value). `QuoteExit` sizes `base_needed` with hATOM's `SimulateMintNative`, so the

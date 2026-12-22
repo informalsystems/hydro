@@ -19,7 +19,7 @@ use interface::h_token::{
 };
 
 use crate::error::ContractError;
-use crate::fee::FeeCurve;
+use crate::fee::{FeeCurve, ReferenceLimits};
 use crate::msg::{
     AdapterInterfaceMsg, AdapterInterfaceQueryMsg, AdminsResponse, AllPositionsResponse,
     AvailableAmountResponse, ConfigResponse, DepositorPositionResponse, DepositorPositionsResponse,
@@ -43,6 +43,7 @@ pub fn instantiate(
     msg: InstantiateMsg,
 ) -> Result<Response, ContractError> {
     msg.fee_curve.validate()?;
+    msg.reference_limits.validate()?;
 
     let hatom_contract = deps.api.addr_validate(&msg.hatom_contract)?;
     let hatom_config: HTokenConfigResponse = deps
@@ -80,6 +81,12 @@ pub fn instantiate(
         base_denom: hatom_state.bond_denom,
         fee_curve: msg.fee_curve,
         fee_recipient: deps.api.addr_validate(&msg.fee_recipient)?,
+        operator: msg
+            .operator
+            .map(|operator| deps.api.addr_validate(&operator))
+            .transpose()?,
+        reference_limits: msg.reference_limits,
+        last_reference_update: None,
     };
     CONFIG.save(deps.storage, &config)?;
 
@@ -90,7 +97,13 @@ pub fn instantiate(
         .add_attribute("hatom_contract", config.hatom_contract)
         .add_attribute("hatom_denom", config.hatom_denom)
         .add_attribute("base_denom", config.base_denom)
-        .add_attribute("fee_recipient", config.fee_recipient))
+        .add_attribute("fee_recipient", config.fee_recipient)
+        .add_attribute("operator", optional_attribute(config.operator.as_ref()))
+        .add_attribute("max_step", config.reference_limits.max_step.to_string())
+        .add_attribute(
+            "min_interval_seconds",
+            config.reference_limits.min_interval_seconds.to_string(),
+        ))
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -114,7 +127,9 @@ pub fn execute(
             dispatch_execute_standard(deps, env, info, &config, standard)
         }
         ExecuteMsg::PortAction(port) => dispatch_execute_port(deps, env, info, &config, port),
-        ExecuteMsg::CustomAction(custom) => dispatch_execute_custom(deps, info, config, custom),
+        ExecuteMsg::CustomAction(custom) => {
+            dispatch_execute_custom(deps, env, info, config, custom)
+        }
     }
 }
 
@@ -134,6 +149,7 @@ fn dispatch_execute_port(
 
 fn dispatch_execute_custom(
     deps: DepsMut,
+    env: Env,
     info: MessageInfo,
     config: Config,
     msg: HatomPortAdapterMsg,
@@ -144,6 +160,15 @@ fn dispatch_execute_custom(
         }
         HatomPortAdapterMsg::UpdateFeeRecipient { fee_recipient } => {
             execute_update_fee_recipient(deps, info, config, fee_recipient)
+        }
+        HatomPortAdapterMsg::UpdateOperator { operator } => {
+            execute_update_operator(deps, info, config, operator)
+        }
+        HatomPortAdapterMsg::UpdateReferenceLimits { reference_limits } => {
+            execute_update_reference_limits(deps, info, config, reference_limits)
+        }
+        HatomPortAdapterMsg::UpdateReference { reference } => {
+            execute_update_reference(deps, env, info, config, reference)
         }
     }
 }
@@ -463,6 +488,102 @@ fn execute_update_fee_recipient(
         .add_attribute("action", "update_fee_recipient")
         .add_attribute("sender", info.sender)
         .add_attribute("fee_recipient", config.fee_recipient))
+}
+
+/// Admin only. The time of the last operator update of `reference` is kept: the interval applies
+/// to the role, whoever holds it.
+fn execute_update_operator(
+    deps: DepsMut,
+    info: MessageInfo,
+    mut config: Config,
+    operator: Option<String>,
+) -> Result<Response, ContractError> {
+    validate_admin_caller(&deps.as_ref(), &info)?;
+    config.operator = operator
+        .map(|operator| deps.api.addr_validate(&operator))
+        .transpose()?;
+    CONFIG.save(deps.storage, &config)?;
+
+    Ok(Response::new()
+        .add_attribute("action", "update_operator")
+        .add_attribute("sender", info.sender)
+        .add_attribute("operator", optional_attribute(config.operator.as_ref())))
+}
+
+fn execute_update_reference_limits(
+    deps: DepsMut,
+    info: MessageInfo,
+    mut config: Config,
+    reference_limits: ReferenceLimits,
+) -> Result<Response, ContractError> {
+    validate_admin_caller(&deps.as_ref(), &info)?;
+    reference_limits.validate()?;
+    config.reference_limits = reference_limits;
+    CONFIG.save(deps.storage, &config)?;
+
+    Ok(Response::new()
+        .add_attribute("action", "update_reference_limits")
+        .add_attribute("sender", info.sender)
+        .add_attribute("max_step", config.reference_limits.max_step.to_string())
+        .add_attribute(
+            "min_interval_seconds",
+            config.reference_limits.min_interval_seconds.to_string(),
+        ))
+}
+
+/// Operator only: sets the curve's `reference`, within `max_step` of the current one (whoever set
+/// it) and at least `min_interval_seconds` after the operator's previous update (the first has no
+/// wait). The rest of the curve is unchanged.
+fn execute_update_reference(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    mut config: Config,
+    reference: Uint128,
+) -> Result<Response, ContractError> {
+    if config.operator.as_ref() != Some(&info.sender) {
+        return Err(ContractError::UnauthorizedOperator {});
+    }
+
+    let mut fee_curve = config.fee_curve.clone();
+    fee_curve.reference = reference;
+    fee_curve.validate()?;
+
+    let now = env.block.time;
+    if let Some(last) = config.last_reference_update {
+        let next_allowed = last.plus_seconds(config.reference_limits.min_interval_seconds);
+        if now < next_allowed {
+            return Err(ContractError::ReferenceUpdateTooSoon {
+                next_allowed: next_allowed.seconds(),
+            });
+        }
+    }
+
+    let previous = config.fee_curve.reference;
+    let (min, max) = config.reference_limits.bounds(previous);
+    if reference < min || reference > max {
+        return Err(ContractError::ReferenceStepTooLarge {
+            reference: reference.to_string(),
+            min: min.to_string(),
+            max: max.to_string(),
+        });
+    }
+
+    config.fee_curve = fee_curve;
+    config.last_reference_update = Some(now);
+    CONFIG.save(deps.storage, &config)?;
+
+    Ok(Response::new()
+        .add_attribute("action", "update_reference")
+        .add_attribute("sender", info.sender)
+        .add_attribute("previous_reference", previous)
+        .add_attribute("reference", reference)
+        .add_attribute("updated_at", now.seconds().to_string()))
+}
+
+fn optional_attribute(addr: Option<&Addr>) -> String {
+    addr.map(Addr::to_string)
+        .unwrap_or_else(|| "none".to_string())
 }
 
 // ========== QUERY ==========

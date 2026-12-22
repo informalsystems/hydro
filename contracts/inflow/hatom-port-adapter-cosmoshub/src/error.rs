@@ -15,6 +15,19 @@ pub enum ContractError {
     #[error("Unauthorized - only admins can call this function")]
     UnauthorizedAdmin {},
 
+    #[error("Unauthorized - only the operator can call this function")]
+    UnauthorizedOperator {},
+
+    #[error("Reference {reference} is outside the allowed range {min} to {max}")]
+    ReferenceStepTooLarge {
+        reference: String,
+        min: String,
+        max: String,
+    },
+
+    #[error("Reference updated too soon: next update allowed at {next_allowed} (seconds)")]
+    ReferenceUpdateTooSoon { next_allowed: u64 },
+
     #[error("Unauthorized - only a registered depositor can call this function")]
     Unauthorized {},
 

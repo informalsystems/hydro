@@ -10,6 +10,39 @@
 use cosmwasm_schema::cw_serde;
 use cosmwasm_std::{Decimal, StdError, StdResult, Uint128, Uint256};
 
+/// Limits on the operator's updates of the curve's `reference`, set by the admins.
+#[cw_serde]
+pub struct ReferenceLimits {
+    /// Largest relative change of `reference` in one operator update, up or down: the new value
+    /// is within `current × (1 − max_step)` and `current × (1 + max_step)`, inclusive.
+    /// Strictly between 0 and 1.
+    pub max_step: Decimal,
+    /// Seconds that must pass between two operator updates of `reference`.
+    pub min_interval_seconds: u64,
+}
+
+impl ReferenceLimits {
+    pub fn validate(&self) -> StdResult<()> {
+        if self.max_step.is_zero() || self.max_step >= Decimal::one() {
+            return Err(StdError::generic_err(
+                "max_step must be strictly between 0 and 1",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The smallest and the largest `reference` an operator update may set from `current`: the
+    /// integers within `current × (1 − max_step)` and `current × (1 + max_step)`, so the lower
+    /// bound is rounded up and the upper bound down.
+    pub fn bounds(&self, current: Uint128) -> (Uint128, Uint128) {
+        let min = current.mul_ceil(Decimal::one() - self.max_step);
+        let max = current
+            .checked_mul_floor(Decimal::one() + self.max_step)
+            .unwrap_or(Uint128::MAX);
+        (min, max)
+    }
+}
+
 #[cw_serde]
 pub struct FeeCurve {
     /// Value the hATOM held is measured against, in the base denom (the vault's deposit denom),

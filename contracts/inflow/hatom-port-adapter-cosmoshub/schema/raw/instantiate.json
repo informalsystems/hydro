@@ -6,7 +6,8 @@
     "admins",
     "fee_curve",
     "fee_recipient",
-    "hatom_contract"
+    "hatom_contract",
+    "reference_limits"
   ],
   "properties": {
     "admins": {
@@ -33,6 +34,16 @@
     "hatom_contract": {
       "description": "The hATOM contract. Its denom and bond denom are read from it.",
       "type": "string"
+    },
+    "operator": {
+      "description": "May update the fee curve's `reference` within `reference_limits`. Optional.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reference_limits": {
+      "$ref": "#/definitions/ReferenceLimits"
     }
   },
   "additionalProperties": false,
@@ -90,6 +101,31 @@
               "$ref": "#/definitions/Decimal"
             }
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ReferenceLimits": {
+      "description": "Limits on the operator's updates of the curve's `reference`, set by the admins.",
+      "type": "object",
+      "required": [
+        "max_step",
+        "min_interval_seconds"
+      ],
+      "properties": {
+        "max_step": {
+          "description": "Largest relative change of `reference` in one operator update, up or down: the new value is within `current × (1 − max_step)` and `current × (1 + max_step)`, inclusive. Strictly between 0 and 1.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Decimal"
+            }
+          ]
+        },
+        "min_interval_seconds": {
+          "description": "Seconds that must pass between two operator updates of `reference`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
         }
       },
       "additionalProperties": false

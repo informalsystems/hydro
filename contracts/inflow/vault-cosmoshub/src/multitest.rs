@@ -481,6 +481,11 @@ impl Suite {
                     hatom_contract: hatom.to_string(),
                     fee_curve: fee_curve(),
                     fee_recipient: fee_recipient.to_string(),
+                    operator: None,
+                    reference_limits: hatom_port_adapter_cosmoshub::fee::ReferenceLimits {
+                        max_step: Decimal::percent(25),
+                        min_interval_seconds: 86_400,
+                    },
                 },
                 &[],
                 "hatom port",

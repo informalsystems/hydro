@@ -11,7 +11,7 @@ use interface::h_token::{
 use crate::{
     contract::{execute, instantiate, query},
     error::ContractError,
-    fee::FeeCurve,
+    fee::{FeeCurve, ReferenceLimits},
     msg::{
         AdapterInterfaceMsg, AdapterInterfaceQueryMsg, AvailableAmountResponse,
         DepositorPositionResponse, ExecuteMsg, HatomPortAdapterMsg, InstantiateMsg,
@@ -36,6 +36,13 @@ fn curve() -> FeeCurve {
         band: Decimal::percent(5),
         slope: Decimal::percent(50),
         max_fee: Decimal::percent(5),
+    }
+}
+
+fn limits() -> ReferenceLimits {
+    ReferenceLimits {
+        max_step: Decimal::percent(25),
+        min_interval_seconds: 86_400,
     }
 }
 
@@ -101,7 +108,12 @@ fn serde_json_value(denom: &str) -> impl serde::Serialize {
 
 impl Ctx {
     fn new(rate: &str, mint_fee: Decimal) -> Self {
+        Self::with_operator(rate, mint_fee, None)
+    }
+
+    fn with_operator(rate: &str, mint_fee: Decimal, operator: Option<&str>) -> Self {
         let mut deps = mock_dependencies();
+        let operator = operator.map(|name| deps.api.addr_make(name).to_string());
         let admin = deps.api.addr_make("admin");
         let vault = deps.api.addr_make("vault");
         let hatom = deps.api.addr_make("hatom");
@@ -117,6 +129,8 @@ impl Ctx {
                 hatom_contract: hatom.to_string(),
                 fee_curve: curve(),
                 fee_recipient: fee_recipient.to_string(),
+                operator,
+                reference_limits: limits(),
             },
         )
         .unwrap();
@@ -142,6 +156,40 @@ impl Ctx {
     fn standard_query<T: serde::de::DeserializeOwned>(&self, msg: AdapterInterfaceQueryMsg) -> T {
         from_json(query(self.deps.as_ref(), mock_env(), QueryMsg::StandardQuery(msg)).unwrap())
             .unwrap()
+    }
+
+    fn config(&self) -> crate::state::Config {
+        self.standard_query::<crate::msg::ConfigResponse>(AdapterInterfaceQueryMsg::Config {})
+            .config
+    }
+
+    fn custom(
+        &mut self,
+        sender: &Addr,
+        env: &cosmwasm_std::Env,
+        msg: HatomPortAdapterMsg,
+    ) -> Result<cosmwasm_std::Response, ContractError> {
+        execute(
+            self.deps.as_mut(),
+            env.clone(),
+            message_info(sender, &[]),
+            ExecuteMsg::CustomAction(msg),
+        )
+    }
+
+    fn update_reference(
+        &mut self,
+        sender: &Addr,
+        env: &cosmwasm_std::Env,
+        reference: u128,
+    ) -> Result<cosmwasm_std::Response, ContractError> {
+        self.custom(
+            sender,
+            env,
+            HatomPortAdapterMsg::UpdateReference {
+                reference: Uint128::new(reference),
+            },
+        )
     }
 
     fn release(
@@ -599,4 +647,442 @@ fn fee_recipient_updates_are_admin_only_and_carried_by_quotes() {
         pool_value: Uint128::new(1_000_000),
     });
     assert_eq!(quote.fee_recipient, treasury.to_string());
+}
+
+// ========== OPERATOR AND REFERENCE ==========
+
+fn env_at(seconds: u64) -> cosmwasm_std::Env {
+    let mut env = mock_env();
+    env.block.time = cosmwasm_std::Timestamp::from_seconds(seconds);
+    env
+}
+
+const T0: u64 = 1_800_000_000;
+const DAY: u64 = 86_400;
+
+#[test]
+fn instantiate_with_and_without_an_operator() {
+    let ctx = Ctx::new("1.25", Decimal::zero());
+    let config = ctx.config();
+    assert_eq!(config.operator, None);
+    assert_eq!(config.reference_limits, limits());
+    assert_eq!(config.last_reference_update, None);
+
+    let ctx = Ctx::with_operator("1.25", Decimal::zero(), Some("operator"));
+    let config = ctx.config();
+    assert_eq!(config.operator, Some(ctx.deps.api.addr_make("operator")));
+    assert_eq!(config.reference_limits, limits());
+    assert_eq!(config.last_reference_update, None);
+}
+
+#[test]
+fn reference_limits_are_validated() {
+    for max_step in [Decimal::zero(), Decimal::one(), Decimal::percent(150)] {
+        let limits = ReferenceLimits {
+            max_step,
+            min_interval_seconds: DAY,
+        };
+        assert!(limits.validate().is_err(), "{max_step}");
+
+        // At instantiate.
+        let mut deps = mock_dependencies();
+        let admin = deps.api.addr_make("admin");
+        let hatom = deps.api.addr_make("hatom");
+        let fee_recipient = deps.api.addr_make("fee_recipient");
+        mock_hatom(&mut deps, hatom.clone(), dec("1.25"), Decimal::zero());
+        let err = instantiate(
+            deps.as_mut(),
+            mock_env(),
+            message_info(&admin, &[]),
+            InstantiateMsg {
+                admins: vec![admin.to_string()],
+                depositor: None,
+                hatom_contract: hatom.to_string(),
+                fee_curve: curve(),
+                fee_recipient: fee_recipient.to_string(),
+                operator: None,
+                reference_limits: limits,
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, ContractError::Std(_)));
+    }
+    for max_step in [
+        dec("0.000000000000000001"),
+        dec("0.25"),
+        dec("0.999999999999999999"),
+    ] {
+        ReferenceLimits {
+            max_step,
+            min_interval_seconds: 0,
+        }
+        .validate()
+        .unwrap();
+    }
+
+    // On update.
+    let mut ctx = Ctx::new("1.25", Decimal::zero());
+    let admin = ctx.admin.clone();
+    let err = ctx
+        .custom(
+            &admin,
+            &mock_env(),
+            HatomPortAdapterMsg::UpdateReferenceLimits {
+                reference_limits: ReferenceLimits {
+                    max_step: Decimal::one(),
+                    min_interval_seconds: DAY,
+                },
+            },
+        )
+        .unwrap_err();
+    assert!(matches!(err, ContractError::Std(_)));
+    assert_eq!(ctx.config().reference_limits, limits());
+}
+
+#[test]
+fn reference_limits_updates_are_admin_only() {
+    let mut ctx = Ctx::with_operator("1.25", Decimal::zero(), Some("operator"));
+    let new_limits = ReferenceLimits {
+        max_step: Decimal::percent(10),
+        min_interval_seconds: 3_600,
+    };
+    let msg = HatomPortAdapterMsg::UpdateReferenceLimits {
+        reference_limits: new_limits.clone(),
+    };
+    let operator = ctx.deps.api.addr_make("operator");
+    let err = ctx.custom(&operator, &mock_env(), msg.clone()).unwrap_err();
+    assert!(matches!(err, ContractError::UnauthorizedAdmin {}));
+    let admin = ctx.admin.clone();
+    let res = ctx.custom(&admin, &mock_env(), msg).unwrap();
+    assert!(res
+        .attributes
+        .iter()
+        .any(|a| a.key == "action" && a.value == "update_reference_limits"));
+    assert!(res
+        .attributes
+        .iter()
+        .any(|a| a.key == "max_step" && a.value == "0.1"));
+    assert!(res
+        .attributes
+        .iter()
+        .any(|a| a.key == "min_interval_seconds" && a.value == "3600"));
+    assert_eq!(ctx.config().reference_limits, new_limits);
+}
+
+#[test]
+fn operator_updates_are_admin_only() {
+    let mut ctx = Ctx::new("1.25", Decimal::zero());
+    let operator = ctx.deps.api.addr_make("operator");
+    let msg = HatomPortAdapterMsg::UpdateOperator {
+        operator: Some(operator.to_string()),
+    };
+    let err = ctx.custom(&operator, &mock_env(), msg.clone()).unwrap_err();
+    assert!(matches!(err, ContractError::UnauthorizedAdmin {}));
+
+    let admin = ctx.admin.clone();
+    let err = ctx
+        .custom(
+            &admin,
+            &mock_env(),
+            HatomPortAdapterMsg::UpdateOperator {
+                operator: Some("not an address".to_string()),
+            },
+        )
+        .unwrap_err();
+    assert!(matches!(err, ContractError::Std(_)));
+
+    let res = ctx.custom(&admin, &mock_env(), msg).unwrap();
+    assert!(res
+        .attributes
+        .iter()
+        .any(|a| a.key == "action" && a.value == "update_operator"));
+    assert!(res
+        .attributes
+        .iter()
+        .any(|a| a.key == "operator" && a.value == operator.as_str()));
+    assert_eq!(ctx.config().operator, Some(operator));
+
+    let res = ctx
+        .custom(
+            &admin,
+            &mock_env(),
+            HatomPortAdapterMsg::UpdateOperator { operator: None },
+        )
+        .unwrap();
+    assert!(res
+        .attributes
+        .iter()
+        .any(|a| a.key == "operator" && a.value == "none"));
+    assert_eq!(ctx.config().operator, None);
+}
+
+#[test]
+fn only_the_operator_updates_the_reference() {
+    let mut ctx = Ctx::with_operator("1.25", Decimal::zero(), Some("operator"));
+    let admin = ctx.admin.clone();
+    let vault = ctx.vault.clone();
+    let stranger = ctx.deps.api.addr_make("stranger");
+    for sender in [&admin, &vault, &stranger] {
+        let err = ctx
+            .update_reference(sender, &env_at(T0), 1_100_000)
+            .unwrap_err();
+        assert!(matches!(err, ContractError::UnauthorizedOperator {}));
+    }
+    assert_eq!(ctx.config().fee_curve, curve());
+
+    // The first update has no wait, and changes only `reference`.
+    let operator = ctx.deps.api.addr_make("operator");
+    let res = ctx
+        .update_reference(&operator, &env_at(T0), 1_100_000)
+        .unwrap();
+    for (key, value) in [
+        ("action", "update_reference"),
+        ("sender", operator.as_str()),
+        ("previous_reference", "1000000"),
+        ("reference", "1100000"),
+        ("updated_at", &T0.to_string()),
+    ] {
+        assert!(
+            res.attributes
+                .iter()
+                .any(|a| a.key == key && a.value == value),
+            "{key}"
+        );
+    }
+    let config = ctx.config();
+    let mut expected = curve();
+    expected.reference = Uint128::new(1_100_000);
+    assert_eq!(config.fee_curve, expected);
+    assert_eq!(
+        config.last_reference_update,
+        Some(cosmwasm_std::Timestamp::from_seconds(T0))
+    );
+
+    // The quotes use it: 250,000 entering is now on the ramp from 165,000 (2,500 before).
+    let quote: QuoteEntryResponse = ctx.port_query(PortInterfaceQueryMsg::QuoteEntry {
+        amount: Uint128::new(200_000),
+        held: Uint128::zero(),
+        pool_value: Uint128::zero(),
+    });
+    assert_eq!(
+        quote.fee,
+        expected
+            .entry_fee(Uint128::new(250_000), Uint128::zero())
+            .unwrap()
+    );
+    assert!(quote.fee < Uint128::new(2_500));
+}
+
+#[test]
+fn reference_step_bounds_up_and_down() {
+    let operator_name = Some("operator");
+    // 1,000,000 with a 25% step: 750,000 to 1,250,000, inclusive.
+    for (reference, allowed) in [
+        (1_250_000u128, true),
+        (1_250_001, false),
+        (750_000, true),
+        (749_999, false),
+        (1_000_000, true),
+        (0, false),
+    ] {
+        let mut ctx = Ctx::with_operator("1.25", Decimal::zero(), operator_name);
+        let operator = ctx.deps.api.addr_make("operator");
+        let result = ctx.update_reference(&operator, &env_at(T0), reference);
+        if allowed {
+            result.unwrap();
+            assert_eq!(ctx.config().fee_curve.reference, Uint128::new(reference));
+        } else {
+            let err = result.unwrap_err();
+            if reference == 0 {
+                assert!(matches!(err, ContractError::Std(_)));
+            } else {
+                assert!(
+                    matches!(err, ContractError::ReferenceStepTooLarge { .. }),
+                    "{reference}: {err:?}"
+                );
+            }
+            assert_eq!(ctx.config().fee_curve, curve());
+            assert_eq!(ctx.config().last_reference_update, None);
+        }
+    }
+
+    // Bounds that are not whole units: from 1,000,001 (set by the admins), 25% gives
+    // 750,000.75 to 1,250,001.25, so 750,001 to 1,250,001.
+    for (reference, allowed) in [
+        (750_000u128, false),
+        (750_001, true),
+        (1_250_001, true),
+        (1_250_002, false),
+    ] {
+        let mut ctx = Ctx::with_operator("1.25", Decimal::zero(), operator_name);
+        let admin = ctx.admin.clone();
+        ctx.custom(
+            &admin,
+            &mock_env(),
+            HatomPortAdapterMsg::UpdateFeeCurve {
+                fee_curve: FeeCurve {
+                    reference: Uint128::new(1_000_001),
+                    ..curve()
+                },
+            },
+        )
+        .unwrap();
+        let operator = ctx.deps.api.addr_make("operator");
+        let result = ctx.update_reference(&operator, &env_at(T0), reference);
+        assert_eq!(result.is_ok(), allowed, "{reference}");
+    }
+}
+
+#[test]
+fn the_step_is_measured_from_the_current_reference() {
+    let mut ctx = Ctx::with_operator("1.25", Decimal::zero(), Some("operator"));
+    let operator = ctx.deps.api.addr_make("operator");
+    ctx.update_reference(&operator, &env_at(T0), 1_250_000)
+        .unwrap();
+    // From 1,250,000: up to 1,562,500.
+    let err = ctx
+        .update_reference(&operator, &env_at(T0 + DAY), 1_562_501)
+        .unwrap_err();
+    assert!(matches!(err, ContractError::ReferenceStepTooLarge { .. }));
+    ctx.update_reference(&operator, &env_at(T0 + DAY), 1_562_500)
+        .unwrap();
+
+    // An admin change of `reference` moves the base of the next step.
+    let admin = ctx.admin.clone();
+    ctx.custom(
+        &admin,
+        &env_at(T0 + DAY + 1),
+        HatomPortAdapterMsg::UpdateFeeCurve {
+            fee_curve: FeeCurve {
+                reference: Uint128::new(4_000_000),
+                ..curve()
+            },
+        },
+    )
+    .unwrap();
+    let err = ctx
+        .update_reference(&operator, &env_at(T0 + 2 * DAY), 1_562_500)
+        .unwrap_err();
+    assert!(matches!(err, ContractError::ReferenceStepTooLarge { .. }));
+    ctx.update_reference(&operator, &env_at(T0 + 2 * DAY), 3_000_000)
+        .unwrap();
+}
+
+#[test]
+fn reference_updates_wait_the_minimum_interval() {
+    let mut ctx = Ctx::with_operator("1.25", Decimal::zero(), Some("operator"));
+    let operator = ctx.deps.api.addr_make("operator");
+    ctx.update_reference(&operator, &env_at(T0), 1_100_000)
+        .unwrap();
+
+    for at in [T0, T0 + 1, T0 + DAY - 1] {
+        let err = ctx
+            .update_reference(&operator, &env_at(at), 1_200_000)
+            .unwrap_err();
+        assert_eq!(
+            err,
+            ContractError::ReferenceUpdateTooSoon {
+                next_allowed: T0 + DAY
+            }
+        );
+    }
+    assert_eq!(ctx.config().fee_curve.reference, Uint128::new(1_100_000));
+
+    // Exactly at the end of the interval.
+    ctx.update_reference(&operator, &env_at(T0 + DAY), 1_200_000)
+        .unwrap();
+    // And after it.
+    ctx.update_reference(&operator, &env_at(T0 + 3 * DAY + 5), 1_300_000)
+        .unwrap();
+    assert_eq!(
+        ctx.config().last_reference_update,
+        Some(cosmwasm_std::Timestamp::from_seconds(T0 + 3 * DAY + 5))
+    );
+}
+
+#[test]
+fn admin_fee_curve_updates_bypass_the_limits_and_keep_the_clock() {
+    let mut ctx = Ctx::with_operator("1.25", Decimal::zero(), Some("operator"));
+    let operator = ctx.deps.api.addr_make("operator");
+    ctx.update_reference(&operator, &env_at(T0), 1_100_000)
+        .unwrap();
+
+    // Within the operator's interval, and ten times the reference: the admin may.
+    let admin = ctx.admin.clone();
+    let new_curve = FeeCurve {
+        reference: Uint128::new(11_000_000),
+        ..curve()
+    };
+    ctx.custom(
+        &admin,
+        &env_at(T0 + 1),
+        HatomPortAdapterMsg::UpdateFeeCurve {
+            fee_curve: new_curve.clone(),
+        },
+    )
+    .unwrap();
+    let config = ctx.config();
+    assert_eq!(config.fee_curve, new_curve);
+    assert_eq!(
+        config.last_reference_update,
+        Some(cosmwasm_std::Timestamp::from_seconds(T0))
+    );
+
+    // The operator still waits for the interval from its own last update.
+    let err = ctx
+        .update_reference(&operator, &env_at(T0 + DAY - 1), 12_000_000)
+        .unwrap_err();
+    assert!(matches!(err, ContractError::ReferenceUpdateTooSoon { .. }));
+    ctx.update_reference(&operator, &env_at(T0 + DAY), 12_000_000)
+        .unwrap();
+}
+
+#[test]
+fn a_replaced_operator_keeps_the_clock_and_a_cleared_one_is_refused() {
+    let mut ctx = Ctx::with_operator("1.25", Decimal::zero(), Some("operator"));
+    let operator = ctx.deps.api.addr_make("operator");
+    ctx.update_reference(&operator, &env_at(T0), 1_100_000)
+        .unwrap();
+
+    let admin = ctx.admin.clone();
+    let next = ctx.deps.api.addr_make("next_operator");
+    ctx.custom(
+        &admin,
+        &env_at(T0 + 10),
+        HatomPortAdapterMsg::UpdateOperator {
+            operator: Some(next.to_string()),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ctx.config().last_reference_update,
+        Some(cosmwasm_std::Timestamp::from_seconds(T0))
+    );
+
+    // The previous operator is refused; the new one waits for the same interval.
+    let err = ctx
+        .update_reference(&operator, &env_at(T0 + DAY), 1_200_000)
+        .unwrap_err();
+    assert!(matches!(err, ContractError::UnauthorizedOperator {}));
+    let err = ctx
+        .update_reference(&next, &env_at(T0 + DAY - 1), 1_200_000)
+        .unwrap_err();
+    assert!(matches!(err, ContractError::ReferenceUpdateTooSoon { .. }));
+    ctx.update_reference(&next, &env_at(T0 + DAY), 1_200_000)
+        .unwrap();
+
+    // Cleared: nobody updates `reference` but the admins.
+    ctx.custom(
+        &admin,
+        &env_at(T0 + 2 * DAY),
+        HatomPortAdapterMsg::UpdateOperator { operator: None },
+    )
+    .unwrap();
+    for sender in [&operator, &next] {
+        let err = ctx
+            .update_reference(sender, &env_at(T0 + 5 * DAY), 1_300_000)
+            .unwrap_err();
+        assert!(matches!(err, ContractError::UnauthorizedOperator {}));
+    }
+    assert_eq!(ctx.config().fee_curve.reference, Uint128::new(1_200_000));
 }

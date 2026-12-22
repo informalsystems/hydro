@@ -6,7 +6,7 @@
 
 import { CosmWasmClient, SigningCosmWasmClient, ExecuteResult } from "@cosmjs/cosmwasm-stargate";
 import { StdFee } from "@cosmjs/amino";
-import { Decimal, Uint128, InstantiateMsg, FeeCurve, ExecuteMsg, AdapterInterfaceMsg, Binary, PortInterfaceMsg, HatomPortAdapterMsg, Coin, QueryMsg, AdapterInterfaceQueryMsg, PortInterfaceQueryMsg, MigrateMsg } from "./InflowHatomPortAdapterCosmosHubBase.types";
+import { Decimal, Uint128, InstantiateMsg, FeeCurve, ReferenceLimits, ExecuteMsg, AdapterInterfaceMsg, Binary, PortInterfaceMsg, HatomPortAdapterMsg, Coin, QueryMsg, AdapterInterfaceQueryMsg, PortInterfaceQueryMsg, MigrateMsg } from "./InflowHatomPortAdapterCosmosHubBase.types";
 export interface InflowHatomPortAdapterCosmosHubBaseReadOnlyInterface {
   contractAddress: string;
   standardQuery: (adapterInterfaceQueryMsg: AdapterInterfaceQueryMsg) => Promise<Binary>;

@@ -10,7 +10,9 @@ pub use interface::inflow_port::{
     QuoteExitResponse,
 };
 
-use crate::fee::FeeCurve;
+use cosmwasm_std::Uint128;
+
+use crate::fee::{FeeCurve, ReferenceLimits};
 use crate::state::Config;
 
 #[cw_serde]
@@ -24,6 +26,9 @@ pub struct InstantiateMsg {
     pub fee_curve: FeeCurve,
     /// Receives the vault shares minted for each entry fee.
     pub fee_recipient: String,
+    /// May update the fee curve's `reference` within `reference_limits`. Optional.
+    pub operator: Option<String>,
+    pub reference_limits: ReferenceLimits,
 }
 
 #[cw_serde]
@@ -39,6 +44,14 @@ pub enum HatomPortAdapterMsg {
     UpdateFeeCurve { fee_curve: FeeCurve },
     /// Admin only.
     UpdateFeeRecipient { fee_recipient: String },
+    /// Admin only. Sets, replaces or (with none) clears the operator.
+    UpdateOperator { operator: Option<String> },
+    /// Admin only.
+    UpdateReferenceLimits { reference_limits: ReferenceLimits },
+    /// Operator only. Sets the fee curve's `reference`, in the base unit of the bond denom,
+    /// within `reference_limits`: at most `max_step` away from the current `reference`, and at
+    /// least `min_interval_seconds` after the operator's previous update.
+    UpdateReference { reference: Uint128 },
 }
 
 #[cw_serde]

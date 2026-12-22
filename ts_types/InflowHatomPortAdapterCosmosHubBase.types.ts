@@ -12,6 +12,8 @@ export interface InstantiateMsg {
   fee_curve: FeeCurve;
   fee_recipient: string;
   hatom_contract: string;
+  operator?: string | null;
+  reference_limits: ReferenceLimits;
 }
 export interface FeeCurve {
   band: Decimal;
@@ -19,6 +21,10 @@ export interface FeeCurve {
   reference: Uint128;
   slope: Decimal;
   target: Decimal;
+}
+export interface ReferenceLimits {
+  max_step: Decimal;
+  min_interval_seconds: number;
 }
 export type ExecuteMsg = {
   standard_action: AdapterInterfaceMsg;
@@ -70,6 +76,18 @@ export type HatomPortAdapterMsg = {
 } | {
   update_fee_recipient: {
     fee_recipient: string;
+  };
+} | {
+  update_operator: {
+    operator?: string | null;
+  };
+} | {
+  update_reference_limits: {
+    reference_limits: ReferenceLimits;
+  };
+} | {
+  update_reference: {
+    reference: Uint128;
   };
 };
 export interface Coin {
