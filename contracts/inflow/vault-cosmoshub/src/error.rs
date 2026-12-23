@@ -118,6 +118,9 @@ pub enum ContractError {
     #[error("A Reserve adapter must use Manual allocation: {name}")]
     ReserveAdapterMustBeManual { name: String },
 
+    #[error("A Reserve adapter must be NotTracked: {name} (set it with SetAdapterDeploymentTracking first)")]
+    ReserveAdapterMustBeNotTracked { name: String },
+
     #[error(
         "Only one Reserve adapter is allowed per vault; {existing} already is one (clear it first)"
     )]

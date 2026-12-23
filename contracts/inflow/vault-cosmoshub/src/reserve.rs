@@ -5,6 +5,11 @@
 //! refuses them. The adapter keeps its registered allocation and tracking modes, which apply again
 //! once it stops being the reserve.
 //!
+//! `SetReserveAdapter` takes only a `Manual`, `NotTracked` adapter that serves no port. A `Tracked`
+//! adapter is switched to `NotTracked` first with `SetAdapterDeploymentTracking`: `MoveReserve`
+//! never updates the deployed amount, so funds deposited while the adapter was `Tracked` would be
+//! counted twice when they come back.
+//!
 //! While an adapter is the reserve:
 //! - it is not in the pool value (its positions are not counted);
 //! - the generic adapter paths (`DepositToAdapter`, `WithdrawFromAdapter`, `MoveAdapterFunds`,
@@ -18,7 +23,8 @@ use cosmwasm_std::{
 use interface::{
     inflow_adapter::{serialize_adapter_interface_msg, AdapterInterfaceMsg},
     inflow_vault::{
-        AdapterInfo, AllocationMode, Config, ReserveAdapterResponse, ReserveMoveDirection,
+        AdapterInfo, AllocationMode, Config, DeploymentTracking, ReserveAdapterResponse,
+        ReserveMoveDirection,
     },
 };
 use token_bindings::{TokenFactoryMsg, TokenFactoryQuery};
@@ -49,15 +55,20 @@ pub(crate) fn ensure_not_reserve(
     Ok(())
 }
 
-/// Checks that the adapter `name` may become the Reserve adapter: Manual allocation and not
-/// serving a port.
+/// Checks that the adapter `name` may become the Reserve adapter: Manual allocation, NotTracked
+/// and not serving a port.
 fn validate_can_be_reserve(
     storage: &dyn Storage,
     name: &str,
-    allocation_mode: &AllocationMode,
+    adapter: &AdapterInfo,
 ) -> Result<(), ContractError> {
-    if !matches!(allocation_mode, AllocationMode::Manual) {
+    if !matches!(adapter.allocation_mode, AllocationMode::Manual) {
         return Err(ContractError::ReserveAdapterMustBeManual {
+            name: name.to_string(),
+        });
+    }
+    if !matches!(adapter.deployment_tracking, DeploymentTracking::NotTracked) {
+        return Err(ContractError::ReserveAdapterMustBeNotTracked {
             name: name.to_string(),
         });
     }
@@ -85,7 +96,7 @@ pub(crate) fn set_reserve_adapter(
         .ok_or_else(|| ContractError::AdapterNotFound {
             name: adapter_name.clone(),
         })?;
-    validate_can_be_reserve(deps.storage, &adapter_name, &adapter.allocation_mode)?;
+    validate_can_be_reserve(deps.storage, &adapter_name, &adapter)?;
 
     // One reserve at a time: changing it takes `ClearReserveAdapter` first.
     if let Some(existing) = RESERVE_ADAPTER.may_load(deps.storage)? {

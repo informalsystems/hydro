@@ -1105,6 +1105,19 @@ const RESERVE_ADAPTER: &str = "reserve-adapter";
 impl Suite {
     /// A basic adapter registered as on the live ATOM vault (Manual, Tracked), not yet the reserve.
     fn add_reserve_candidate(&mut self) -> Addr {
+        self.add_basic_adapter(RESERVE_ADAPTER, DeploymentTracking::Tracked)
+    }
+
+    /// `add_reserve_candidate`, then switched to NotTracked so it can become the reserve.
+    fn add_not_tracked_reserve_candidate(&mut self) -> Addr {
+        let address = self.add_reserve_candidate();
+        self.set_tracking(RESERVE_ADAPTER, DeploymentTracking::NotTracked)
+            .unwrap();
+        address
+    }
+
+    /// A basic adapter registered as `name`, Manual, with the given tracking.
+    fn add_basic_adapter(&mut self, name: &str, tracking: DeploymentTracking) -> Addr {
         let admin = self.admin.clone();
         let code = self
             .app
@@ -1123,23 +1136,41 @@ impl Suite {
                     initial_depositors: vec![self.vault.to_string()],
                 },
                 &[],
-                "reserve",
+                name,
                 None,
             )
             .unwrap();
         self.execute(
             &admin,
             ExecuteMsg::RegisterAdapter {
-                name: RESERVE_ADAPTER.to_string(),
+                name: name.to_string(),
                 address: address.to_string(),
                 description: None,
                 allocation_mode: AllocationMode::Manual,
-                deployment_tracking: DeploymentTracking::Tracked,
+                deployment_tracking: tracking,
             },
             &[],
         )
         .unwrap();
         address
+    }
+
+    fn set_tracking(&mut self, name: &str, tracking: DeploymentTracking) -> AnyResult<AppResponse> {
+        let admin = self.admin.clone();
+        self.execute(
+            &admin,
+            ExecuteMsg::SetAdapterDeploymentTracking {
+                name: name.to_string(),
+                deployment_tracking: tracking,
+            },
+            &[],
+        )
+    }
+
+    fn reserve_adapter(&self) -> Option<String> {
+        let res: interface::inflow_vault::ReserveAdapterResponse =
+            self.query(QueryMsg::ReserveAdapter {}).unwrap();
+        res.adapter_name
     }
 
     fn set_reserve(&mut self, name: &str) -> AnyResult<AppResponse> {
@@ -1289,7 +1320,7 @@ fn reserve_adapter_refuses_generic_fund_moves() {
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     suite.register_port(None);
     suite.deposit_atom(100_000);
-    suite.add_reserve_candidate();
+    suite.add_not_tracked_reserve_candidate();
     suite.set_reserve(RESERVE_ADAPTER).unwrap();
     let admin = suite.admin.clone();
 
@@ -1360,7 +1391,7 @@ fn reserve_adapter_refuses_generic_fund_moves() {
 fn reserve_must_be_manual_and_not_a_port() {
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     suite.deposit_atom(1_000);
-    suite.add_reserve_candidate();
+    suite.add_not_tracked_reserve_candidate();
     let admin = suite.admin.clone();
 
     // Not registered.
@@ -1447,9 +1478,61 @@ fn reserve_must_be_manual_and_not_a_port() {
 }
 
 #[test]
-fn a_second_reserve_is_refused_until_the_first_is_cleared() {
+fn a_tracked_adapter_is_refused_as_reserve() {
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     suite.add_reserve_candidate();
+
+    match contract_error(suite.set_reserve(RESERVE_ADAPTER).unwrap_err()) {
+        ContractError::ReserveAdapterMustBeNotTracked { name } => {
+            assert_eq!(name, RESERVE_ADAPTER)
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    // Nothing stored: the vault still has no reserve, and the adapter is unchanged.
+    assert_eq!(suite.reserve_adapter(), None);
+    let adapter: interface::inflow_vault::AdapterInfoResponse = suite
+        .query(QueryMsg::AdapterInfo {
+            name: RESERVE_ADAPTER.to_string(),
+        })
+        .unwrap();
+    assert_eq!(
+        adapter.info.deployment_tracking,
+        DeploymentTracking::Tracked
+    );
+}
+
+#[test]
+fn a_not_tracked_adapter_is_accepted_as_reserve() {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    suite.add_basic_adapter("not-tracked", DeploymentTracking::NotTracked);
+
+    suite.set_reserve("not-tracked").unwrap();
+    assert_eq!(suite.reserve_adapter().as_deref(), Some("not-tracked"));
+}
+
+#[test]
+fn a_tracked_adapter_is_accepted_as_reserve_once_not_tracked() {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    suite.add_reserve_candidate();
+    assert!(matches!(
+        contract_error(suite.set_reserve(RESERVE_ADAPTER).unwrap_err()),
+        ContractError::ReserveAdapterMustBeNotTracked { .. }
+    ));
+
+    suite
+        .set_tracking(RESERVE_ADAPTER, DeploymentTracking::NotTracked)
+        .unwrap();
+    suite.set_reserve(RESERVE_ADAPTER).unwrap();
+    assert_eq!(suite.reserve_adapter().as_deref(), Some(RESERVE_ADAPTER));
+}
+
+#[test]
+fn a_second_reserve_is_refused_until_the_first_is_cleared() {
+    let mut suite = Suite::new(dec("1.25"), Decimal::zero());
+    suite.add_not_tracked_reserve_candidate();
+    suite
+        .set_tracking(TRACKED_ADAPTER, DeploymentTracking::NotTracked)
+        .unwrap();
     let admin = suite.admin.clone();
 
     suite.set_reserve(RESERVE_ADAPTER).unwrap();
@@ -1481,7 +1564,7 @@ fn a_second_reserve_is_refused_until_the_first_is_cleared() {
 fn move_reserve_only_by_the_control_center() {
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     suite.deposit_atom(1_000);
-    suite.add_reserve_candidate();
+    suite.add_not_tracked_reserve_candidate();
     suite.set_reserve(RESERVE_ADAPTER).unwrap();
     for sender in [suite.admin.clone(), suite.user.clone()] {
         let err = suite
@@ -1501,7 +1584,7 @@ fn move_reserve_shrinks_to_what_is_available_and_never_touches_the_deployed_amou
 
     let mut suite = Suite::new(dec("1.25"), Decimal::zero());
     suite.deposit_atom(1_000);
-    let reserve = suite.add_reserve_candidate();
+    let reserve = suite.add_not_tracked_reserve_candidate();
     suite.set_reserve(RESERVE_ADAPTER).unwrap();
     let cc = suite.control_center.clone();
     let admin = suite.admin.clone();
