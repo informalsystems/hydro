@@ -9,6 +9,13 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 library = []
+# The cw-multi-test harness (`multitest` module), for the tests of contracts that call the vault.
+multitest = [
+    "dep:cw-multi-test",
+    "dep:control-center",
+    "dep:basic-adapter-cosmoshub",
+    "dep:hatom-port-adapter-cosmoshub",
+]
 
 [dependencies]
 cosmwasm-std = { workspace = true }
@@ -22,3 +29,13 @@ serde = { workspace = true }
 schemars = { workspace = true }
 token-bindings = { workspace = true }
 interface = { path = "../../../packages/interface" }
+cw-multi-test = { version = "2.0", features = ["cosmwasm_2_0"], optional = true }
+control-center = { path = "../control-center", optional = true }
+basic-adapter-cosmoshub = { path = "../basic-adapter-cosmoshub", optional = true }
+hatom-port-adapter-cosmoshub = { path = "../hatom-port-adapter-cosmoshub", optional = true }
+
+[dev-dependencies]
+cw-multi-test = { version = "2.0", features = ["cosmwasm_2_0"] }
+control-center = { path = "../control-center" }
+basic-adapter-cosmoshub = { path = "../basic-adapter-cosmoshub" }
+hatom-port-adapter-cosmoshub = { path = "../hatom-port-adapter-cosmoshub" }

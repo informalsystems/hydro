@@ -555,6 +555,286 @@
         }
       },
       "additionalProperties": false
+    },
+    {
+      "description": "Registers a port: deposits and withdrawals in `denom`, through the port adapter `adapter` (registered, `Manual`, `NotTracked`). Registered with entries and exits disabled; the vault values its holdings of `denom` at the port's rate from then on. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "register_port"
+      ],
+      "properties": {
+        "register_port": {
+          "type": "object",
+          "required": [
+            "adapter",
+            "denom",
+            "max"
+          ],
+          "properties": {
+            "adapter": {
+              "type": "string"
+            },
+            "allowed_depositor": {
+              "description": "When set, only this address may deposit `denom`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "denom": {
+              "type": "string"
+            },
+            "max": {
+              "description": "Cap on what the port adapter holds after a user deposit in `denom`, in `denom`.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Replaces a port's settings. Entry can't be enabled without an `allowed_depositor`. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "update_port"
+      ],
+      "properties": {
+        "update_port": {
+          "type": "object",
+          "required": [
+            "denom",
+            "entry_enabled",
+            "exit_enabled",
+            "max"
+          ],
+          "properties": {
+            "allowed_depositor": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "denom": {
+              "type": "string"
+            },
+            "entry_enabled": {
+              "type": "boolean"
+            },
+            "exit_enabled": {
+              "type": "boolean"
+            },
+            "max": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Removes a port. Refused while the vault or any of its live-valued adapters holds `denom`. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "unregister_port"
+      ],
+      "properties": {
+        "unregister_port": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Burns the vault shares sent and pays their value in `denom` (a registered port), at once and in full, or fails. Never queued.",
+      "type": "object",
+      "required": [
+        "withdraw_in_denom"
+      ],
+      "properties": {
+        "withdraw_in_denom": {
+          "type": "object",
+          "required": [
+            "denom"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "on_behalf_of": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "`WithdrawForDeployment` for a port denom: sends up to `amount` of the vault's `denom` to the caller and adds its value to the deployed amount. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "withdraw_for_deployment_in_denom"
+      ],
+      "properties": {
+        "withdraw_for_deployment_in_denom": {
+          "type": "object",
+          "required": [
+            "amount",
+            "denom"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "`DepositToAdapter` for a port denom. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "deposit_to_adapter_in_denom"
+      ],
+      "properties": {
+        "deposit_to_adapter_in_denom": {
+          "type": "object",
+          "required": [
+            "adapter_name",
+            "amount",
+            "denom"
+          ],
+          "properties": {
+            "adapter_name": {
+              "type": "string"
+            },
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "`WithdrawFromAdapter` for a port denom. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "withdraw_from_adapter_in_denom"
+      ],
+      "properties": {
+        "withdraw_from_adapter_in_denom": {
+          "type": "object",
+          "required": [
+            "adapter_name",
+            "amount",
+            "denom"
+          ],
+          "properties": {
+            "adapter_name": {
+              "type": "string"
+            },
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Makes `adapter_name` the vault's reserve adapter: excluded from the pool value, refused by the generic adapter paths, moved only by the control center through `MoveReserve`. It must be registered, `Manual` and `NotTracked`, and not serve a port: a `Tracked` adapter is switched with `SetAdapterDeploymentTracking` first, since `MoveReserve` never updates the deployed amount. Refused while a reserve adapter is set: changing it takes `ClearReserveAdapter` first. Whitelisted only (the DAO), once the guarded control center is live.",
+      "type": "object",
+      "required": [
+        "set_reserve_adapter"
+      ],
+      "properties": {
+        "set_reserve_adapter": {
+          "type": "object",
+          "required": [
+            "adapter_name"
+          ],
+          "properties": {
+            "adapter_name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The vault has no reserve adapter any more; the adapter goes back to its registered allocation and tracking modes. Whitelisted only.",
+      "type": "object",
+      "required": [
+        "clear_reserve_adapter"
+      ],
+      "properties": {
+        "clear_reserve_adapter": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Moves funds between the vault and its reserve adapter. Only callable by the control center. `amount` is in base tokens; the move shrinks to what is available. Never updates the deployed amount; works while the vault is paused.",
+      "type": "object",
+      "required": [
+        "move_reserve"
+      ],
+      "properties": {
+        "move_reserve": {
+          "type": "object",
+          "required": [
+            "amount",
+            "direction"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "direction": {
+              "$ref": "#/definitions/ReserveMoveDirection"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   ],
   "definitions": {
@@ -610,6 +890,14 @@
             "not_tracked"
           ]
         }
+      ]
+    },
+    "ReserveMoveDirection": {
+      "description": "Same JSON as the guarded control center's `ReserveMoveDirection`.",
+      "type": "string",
+      "enum": [
+        "to_reserve",
+        "from_reserve"
       ]
     },
     "Uint128": {

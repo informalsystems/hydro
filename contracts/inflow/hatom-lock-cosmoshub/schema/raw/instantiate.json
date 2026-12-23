@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InstantiateMsg",
+  "type": "object",
+  "required": [
+    "denom",
+    "hold_seconds",
+    "vault"
+  ],
+  "properties": {
+    "denom": {
+      "description": "The port denom deposited through the lock.",
+      "type": "string"
+    },
+    "hold_seconds": {
+      "description": "How long each entry is held, in seconds.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "vault": {
+      "description": "The Hub vault. It must have a port for `denom`.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

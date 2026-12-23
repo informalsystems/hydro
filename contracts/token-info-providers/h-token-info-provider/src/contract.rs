@@ -1,6 +1,6 @@
 use cosmwasm_std::{
-    entry_point, to_json_binary, Addr, Binary, Decimal, Decimal256, Deps, DepsMut, Env,
-    MessageInfo, Response, StdError, StdResult, Storage, SubMsg, WasmMsg,
+    entry_point, to_json_binary, Addr, Binary, Decimal, Deps, DepsMut, Env, MessageInfo, Response,
+    StdError, StdResult, Storage, SubMsg, WasmMsg,
 };
 use cw2::set_contract_version;
 use interface::token_info_provider::DenomInfoResponse;
@@ -154,14 +154,7 @@ fn query_ratio_to_base_denom(deps: Deps, denom: String) -> StdResult<Decimal> {
     find_latest_known_token_ratio(deps.storage, round_id)
 }
 
-// Converts the h token exchange rate (bond denom per h token) to the Decimal type used by Hydro.
-pub fn exchange_rate_to_decimal(exchange_rate: Decimal256) -> StdResult<Decimal> {
-    Decimal::try_from(exchange_rate).map_err(|e| {
-        StdError::generic_err(format!(
-            "h token exchange rate {exchange_rate} does not fit into Decimal: {e}"
-        ))
-    })
-}
+pub use interface::h_token::exchange_rate_to_decimal;
 
 pub fn query_current_round_id(deps: &Deps, hydro_contract: &Addr) -> Result<u64, ContractError> {
     let current_round_resp: HydroCurrentRoundResponse = deps
