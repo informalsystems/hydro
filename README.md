@@ -3,7 +3,7 @@
 Hydro is a auction platform where ATOM stakers can lock up their staked Atoms in exchange for voting power, and use it to vote on proposals to deploy tokens owned by the community pool into liquidity (aka market-making) positions on various decentralized exchanges. The liquidity itself is owned by the Cosmos Hub (although initially custodied by a committee), thus this is a way of deploying Protocol Owned Liquditiy (PoL). The advantage of PoL compared to issuing incentives (i.e. paying rewards to liquidity providers in certain pools) is that the community pool does not *spend* its funds, but rather deploys them. This means that the funds can be re-used in the future, and the community pool can grow over time. Projects using the Cosmos Hub’s Interchain Security platform receive several beenfits (special tranches, longer export duration etc.)
 
 
-Hydro is implemented based on its [litepaper](https://forum.cosmos.network/t/atom-wars-introducing-the-hydro-auction-platform/13842). That said, we've already incorporated and will continue to incorporate feedback, which means that implementation will increasingly diverge from the paper. Up-to-date Hydro documentation will be posted on the [Hydro website](https://hydro.cosmos.network/).
+Hydro is implemented based on its [litepaper](https://forum.cosmos.network/t/atom-wars-introducing-the-hydro-auction-platform/13842). That said, we've already incorporated and will continue to incorporate feedback, which means that implementation will increasingly diverge from the paper. Up-to-date Hydro documentation is available at [docs.hydro.markets](https://docs.hydro.markets).
 
 
 # Main features
